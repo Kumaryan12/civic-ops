@@ -6,13 +6,16 @@ import {
   isSupabaseServerConfigured,
 } from "@/lib/supabase/server";
 
-export async function saveGovernanceReportToSupabase(complaints: Complaint[]) {
+export async function saveGovernanceReportToSupabase(
+  complaints: Complaint[],
+  generatedText?: string
+) {
   if (!isSupabaseServerConfigured()) {
     return null;
   }
 
   const report = buildTransparencyReport(complaints);
-  const reportText = buildReportText(complaints);
+  const reportText = generatedText ?? buildReportText(complaints);
 
   const supabase = createSupabaseServiceClient();
 

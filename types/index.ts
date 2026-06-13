@@ -30,10 +30,19 @@ export interface ComplaintInput {
   imageHint?: string;
   imageUrl?: string;
   latitude?: number;
-longitude?: number;
-locationAccuracy?: number;
-locationSource?: "manual" | "device";
-  
+  longitude?: number;
+  locationAccuracy?: number;
+  locationSource?: "manual" | "device";
+}
+
+export interface AiComplaintAnalysis {
+  issueType: IssueType;
+  issueLabel: string;
+  summary: string;
+  urgencySignals: string[];
+  riskFactors: string[];
+  reasoning: string;
+  confidence: number;
 }
 
 export interface AgentTraceItem {
@@ -41,6 +50,23 @@ export interface AgentTraceItem {
   decision: string;
   confidence: number;
   detail: string;
+}
+
+export interface ImageAnalysisResult {
+  detectedIssueType: IssueType | null;
+  confidence: number;
+  evidence: string[];
+  provider: "openai-vision" | "heuristic-fallback" | "not-provided";
+}
+
+export interface WorkOrderGuidance {
+  taskTitle: string;
+  requiredAction: string;
+  safetyProtocol: string;
+  checklist: string[];
+  closureProof: string[];
+  verificationRule: string;
+  source: "llm" | "template";
 }
 
 export interface StatusUpdate {
@@ -59,6 +85,8 @@ export interface Complaint {
   description: string;
   imageHint?: string;
   imageUrl?: string;
+  imageAnalysis?: ImageAnalysisResult;
+  workOrder?: WorkOrderGuidance;
   closureNote?: string;
   closureImageUrl?: string;
   resolvedAt?: string;
@@ -163,7 +191,7 @@ export type DashboardView =
 export interface SystemHealth {
   supabaseConfigured: boolean;
   llmConfigured: boolean;
-  llmProvider: "openai" | "anthropic" | "none";
+  llmProvider: "openai" | "anthropic" | "groq" | "none";
   databaseMode: "supabase-ready" | "local-fallback";
   checkedAt: string;
 }

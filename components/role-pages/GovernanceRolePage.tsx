@@ -12,15 +12,17 @@ export default function GovernanceRolePage() {
   return (
     <AppFrame
       title="Governance Report"
-      description="Public-safe transparency reports summarize civic performance, department efficiency, ward hotspots, SLA compliance, and AI recommendations."
-    dataMode={civic.dataMode}
-  isLoading={civic.isLoading}
-  systemHealth={civic.systemHealth}
-  onRefresh={civic.refreshComplaints}
+      description="Public service performance and accountability."
+      dataMode={civic.dataMode}
+      isLoading={civic.isLoading}
+      systemHealth={civic.systemHealth}
+      onRefresh={civic.refreshComplaints}
     >
       <GovernanceReportDashboard
         report={civic.report}
         reportText={civic.reportText}
+        isGeneratingReport={civic.isGeneratingReport}
+        onGenerateReport={civic.generateGovernanceReport}
         onReviewDashboard={() => router.push("/admin")}
       />
     </AppFrame>

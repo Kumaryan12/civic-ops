@@ -3,8 +3,11 @@
 
 import dynamic from "next/dynamic";
 import type { Complaint } from "@/types";
+import type { FieldOfficerProfile } from "@/lib/officers";
+import { ISSUE_LABELS } from "@/lib/data";
 import WorkOrderCard from "@/components/civic/WorkOrderCard"; 
 import AgentTracePanel from "@/components/shared/AgentTracePanel";
+import CollapsibleSection from "@/components/shared/CollapsibleSection";
 import { getSlaBadge } from "@/lib/utils/dashboardUtils";
 import { toneClass } from "@/lib/utils/formatters";
 
@@ -13,7 +16,7 @@ const RealCityMap = dynamic(() => import("@/components/civic/RealCityMap"), {
   ssr: false,
   loading: () => (
     <div style={{ height: "100%", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-soft)" }}>
-      <span className="text-muted" style={{ fontFamily: "monospace", letterSpacing: "0.1em", fontSize: "12px" }}>ACQUIRING SATELLITE FIX...</span>
+      <span className="text-muted" style={{ fontSize: "12px" }}>Loading map...</span>
     </div>
   ),
 });
@@ -21,6 +24,7 @@ const RealCityMap = dynamic(() => import("@/components/civic/RealCityMap"), {
 interface FieldOfficerDashboardProps {
   complaints: Complaint[];
   selectedComplaint: Complaint | null;
+  officerProfile?: FieldOfficerProfile;
   onSelectComplaint: (id: string) => void;
   onProgressComplaint: (id: string) => void;
   onEscalateComplaint: (id: string) => void;
@@ -66,6 +70,7 @@ function sortOfficerQueue(complaints: Complaint[]) {
 export default function FieldOfficerDashboard({
   complaints,
   selectedComplaint,
+  officerProfile,
   onSelectComplaint,
   onProgressComplaint,
   onEscalateComplaint,
@@ -76,11 +81,43 @@ export default function FieldOfficerDashboard({
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       {/* Dashboard Header */}
-      <div>
-        <span className="text-brand" style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>
-          Field Operations
-        </span>
-        <h2 style={{ margin: 0, fontSize: "24px" }}>Active Work Orders</h2>
+      <div
+        className="card"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: "20px",
+        }}
+      >
+        <div>
+          <h2 style={{ margin: 0, fontSize: "24px" }}>
+            {officerProfile ? officerProfile.name : "Active Work Orders"}
+          </h2>
+          <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px" }}>
+            {officerProfile
+              ? officerProfile.departmentName
+              : "Assigned field work orders and closure proof."}
+          </p>
+        </div>
+
+        {officerProfile && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: "8px",
+              maxWidth: "480px",
+            }}
+          >
+            {officerProfile.handlesIssueTypes.map((issueType) => (
+              <span key={issueType} className="badge neutral">
+                {ISSUE_LABELS[issueType]}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.4fr)", gap: "24px", alignItems: "start" }}>
@@ -88,7 +125,7 @@ export default function FieldOfficerDashboard({
         {/* Left Column: Assigned Work Queue */}
         <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "column", maxHeight: "calc(100vh - 48px)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-            <h3 style={{ margin: 0, fontSize: "16px" }}>Dispatch Queue</h3>
+            <h3 style={{ margin: 0, fontSize: "16px" }}>Assigned work queue</h3>
             <span className="badge neutral">{officerQueue.length} Active Tasks</span>
           </div>
 
@@ -106,9 +143,11 @@ export default function FieldOfficerDashboard({
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ margin: "0 auto 8px" }}>
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
                 </svg>
-                <strong style={{ fontSize: "13px", color: "var(--text)", display: "block" }}>Queue Clear</strong>
+                <strong style={{ fontSize: "13px", color: "var(--text)", display: "block" }}>No assigned work</strong>
                 <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "12px" }}>
-                  No active complaints require field action.
+                  {officerProfile
+                    ? "No active work orders assigned to this team."
+                    : "No active complaints require field action."}
                 </p>
               </div>
             ) : (
@@ -200,12 +239,14 @@ export default function FieldOfficerDashboard({
                   </h3>
                   
                   {/* Conditional GPS Accuracy Badge */}
-                  {selectedComplaint.latitude && selectedComplaint.longitude ? (
+                  {Number.isFinite(selectedComplaint.latitude) && Number.isFinite(selectedComplaint.longitude) ? (
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span className="text-muted" style={{ fontSize: "11px", fontFamily: "monospace" }}>
                         {selectedComplaint.latitude.toFixed(5)}, {selectedComplaint.longitude.toFixed(5)}
                       </span>
-                      <span className="badge success" style={{ padding: "4px 8px", fontSize: "10px" }}>GPS LOCKED</span>
+                      <span className={`badge ${selectedComplaint.locationSource === "device" ? "success" : "neutral"}`} style={{ padding: "4px 8px", fontSize: "10px" }}>
+                        {selectedComplaint.locationSource === "device" ? "GPS LOCKED" : "MANUAL LOCATION"}
+                      </span>
                     </div>
                   ) : (
                     <span className="badge warning" style={{ padding: "4px 8px", fontSize: "10px" }}>WARD ESTIMATE ONLY</span>
@@ -225,6 +266,7 @@ export default function FieldOfficerDashboard({
               {/* Work Order Instructions */}
               <WorkOrderCard
                 complaint={selectedComplaint}
+                officerProfile={officerProfile}
                 onProgress={() => onProgressComplaint(selectedComplaint.id)}
                 onEscalate={() => onEscalateComplaint(selectedComplaint.id)}
                 onSubmitClosureProof={(closureNote, closureImageUrl) =>
@@ -232,11 +274,12 @@ export default function FieldOfficerDashboard({
                 }
               />
               
-              {/* Agent Trace */}
-              <AgentTracePanel 
-                complaint={selectedComplaint} 
-                title="System Routing Trace" 
-              />
+              <CollapsibleSection title="View routing details">
+                <AgentTracePanel 
+                  complaint={selectedComplaint} 
+                  title="System Routing Trace" 
+                />
+              </CollapsibleSection>
             </>
           )}
         </div>

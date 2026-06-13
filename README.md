@@ -33,6 +33,83 @@ Then open:
 http://localhost:3000
 ```
 
+For direct API smoke testing, open:
+
+```text
+http://localhost:3000/backend-test
+```
+
+## Configure Supabase
+
+The app runs in local demo mode by default. To switch it to Supabase mode:
+
+1. Create a Supabase project.
+2. Open Supabase SQL Editor and run `supabase/schema.sql`.
+3. Run `supabase/seed.sql` if you want the demo complaints in the database.
+4. If you already ran an older schema, also run the SQL inside
+   `supabase/migrations/20260613_add_operational_evidence_columns.sql`.
+
+5. Create `.env.local` in the project root:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=your_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+```
+
+The values are in Supabase Project Settings -> API. Keep
+`SUPABASE_SERVICE_ROLE_KEY` server-only and never expose it in frontend code.
+
+6. Restart the dev server:
+
+```bash
+npm run dev
+```
+
+Open `/api/system/health`; `databaseMode` should read `supabase-ready`.
+
+## Configure LLM Agents
+
+The app works without LLM keys by using deterministic fallback agents. To enable
+LLM reasoning:
+
+```bash
+LLM_PROVIDER=groq
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+Groq uses an OpenAI-compatible API endpoint under the hood, so no extra package
+is required. If your Groq console shows a different active model, update
+`GROQ_MODEL`.
+
+Or:
+
+```bash
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your_openai_key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Or:
+
+```bash
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=your_anthropic_key
+ANTHROPIC_MODEL=claude-3-5-sonnet-latest
+```
+
+Restart the dev server after changing `.env.local`. Open `/api/system/health`;
+`llmConfigured` should be `true`.
+
+LLMs currently enhance:
+
+- complaint reasoning and risk explanation
+- field officer work-order generation
+- public-safe governance report briefs
+
+The deterministic agents remain active as guardrails and fallback behavior.
+
 ## Demo flow
 
 1. Open Citizen Intake.

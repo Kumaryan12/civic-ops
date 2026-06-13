@@ -1,15 +1,12 @@
 // components/shared/SystemModeBadge.tsx
 "use client";
 
-// Preserving existing logic
-function isLlmAvailableInBrowser() {
-  return false;
-}
+import type { SystemHealth } from "@/types";
 
 interface SystemModeBadgeProps {
   dataMode?: "local" | "supabase";
-  isLoading?: boolean; // Included for compatibility with AppFrame props
-  systemHealth?: any;  // Included for compatibility with AppFrame props
+  isLoading?: boolean;
+  systemHealth?: SystemHealth | null;
 }
 
 const StatusDot = () => (
@@ -27,24 +24,28 @@ const StatusDot = () => (
 
 export default function SystemModeBadge({
   dataMode = "local",
+  isLoading = false,
+  systemHealth = null,
 }: SystemModeBadgeProps) {
-  const llmAvailable = isLlmAvailableInBrowser();
+  const llmProvider = systemHealth?.llmProvider ?? "none";
+  const llmAvailable = Boolean(systemHealth?.llmConfigured);
+  const llmLabel =
+    isLoading && !systemHealth
+      ? "AI checking"
+      : llmAvailable
+      ? `${llmProvider.toUpperCase()} AI`
+      : "AI fallback";
 
   return (
     <div className="system-mode-badges">
       <span className={`mode-badge ${dataMode}`}>
         <StatusDot />
-        {dataMode === "supabase" ? "Supabase DB" : "Local Mode"}
-      </span>
-
-      <span className="mode-badge deterministic">
-        <StatusDot />
-        Deterministic Agents
+        {dataMode === "supabase" ? "Live DB" : "Local data"}
       </span>
 
       <span className={`mode-badge ${llmAvailable ? "llm" : "neutral"}`}>
         <StatusDot />
-        {llmAvailable ? "LLM Active" : "LLM Optional"}
+        {llmLabel}
       </span>
     </div>
   );

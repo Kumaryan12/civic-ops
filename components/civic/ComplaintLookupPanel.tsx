@@ -75,7 +75,7 @@ export default function ComplaintLookupPanel({
           <input
             className="input"
             value={query}
-            placeholder="Enter Complaint ID, phone number, or ward..."
+            placeholder="Enter complaint ID or contact..."
             onChange={(event) => setQuery(event.currentTarget.value)}
             style={{ paddingLeft: "42px", fontSize: "14px" }}
           />

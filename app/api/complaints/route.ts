@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getComplaintsFromSupabase } from "@/lib/services/complaintStorage";
 import { isSupabaseServerConfigured } from "@/lib/supabase/server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     if (!isSupabaseServerConfigured()) {

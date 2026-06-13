@@ -13,7 +13,7 @@ const RealCityMap = dynamic(() => import("@/components/civic/RealCityMap"), {
   ssr: false,
   loading: () => (
     <div style={{ height: "100%", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-soft)" }}>
-      <span className="text-brand" style={{ fontFamily: "monospace", letterSpacing: "0.1em" }}>INITIALIZING GIS UPLINK...</span>
+      <span className="text-muted" style={{ fontSize: "12px" }}>Loading city map...</span>
     </div>
   ),
 });
@@ -56,19 +56,18 @@ export default function CityIntelligenceDashboard({
           
           <div className="card" style={{ padding: "0", overflow: "hidden", border: "1px solid var(--border-focus)", position: "relative" }}>
             
-            {/* GIS Map Header (HUD style) */}
             <div style={{ position: "absolute", top: "0", left: "0", right: "0", padding: "16px", background: "linear-gradient(to bottom, rgba(9, 14, 23, 0.9), transparent)", zIndex: 30, display: "flex", justifyContent: "space-between", alignItems: "flex-start", pointerEvents: "none" }}>
               <div>
                 <h3 style={{ margin: "0 0 4px", fontSize: "15px", display: "flex", alignItems: "center", gap: "8px", textShadow: "0 2px 4px rgba(0,0,0,0.5)" }}>
-                  <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--success)", boxShadow: "0 0 8px var(--success)" }} />
-                  Live Spatial Array
+                  <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--success)" }} />
+                  City operations map
                 </h3>
                 <span className="text-muted" style={{ fontSize: "11px", fontFamily: "monospace", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                  Tracking {complaints.length} Active Nodes
+                  {complaints.length} active complaints
                 </span>
               </div>
               <div style={{ textAlign: "right" }}>
-                <span className="badge" style={{ background: "rgba(15, 23, 42, 0.8)", border: "1px solid var(--border)" }}>Auto-Refresh ON</span>
+                <span className="badge" style={{ background: "rgba(15, 23, 42, 0.8)", border: "1px solid var(--border)" }}>Live data</span>
               </div>
             </div>
 
@@ -107,7 +106,7 @@ export default function CityIntelligenceDashboard({
             </div>
 
             {predictedRisks.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>No anomalies detected by predictive agents.</p>
+              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>No risk zones detected.</p>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 {predictedRisks.map((risk) => (
@@ -124,7 +123,7 @@ export default function CityIntelligenceDashboard({
                     </div>
                     <p style={{ margin: "0 0 10px", fontSize: "13px", color: "var(--soft)", lineHeight: "1.5" }}>{risk.reason}</p>
                     <div style={{ padding: "8px 10px", background: "var(--bg)", borderRadius: "6px", borderLeft: "2px solid var(--warning)", fontSize: "12px" }}>
-                      <strong style={{ color: "var(--text)" }}>AI Action: </strong><span className="text-muted">{risk.recommendedAction}</span>
+                      <strong style={{ color: "var(--text)" }}>Recommended action: </strong><span className="text-muted">{risk.recommendedAction}</span>
                     </div>
                   </div>
                 ))}
@@ -142,7 +141,7 @@ export default function CityIntelligenceDashboard({
             </h3>
 
             {slaRisk.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>All active nodes within safe operational bounds.</p>
+              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>No current SLA risk zones.</p>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {slaRisk.map((complaint) => {

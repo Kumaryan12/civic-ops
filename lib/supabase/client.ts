@@ -1,9 +1,21 @@
 import { createClient } from "@supabase/supabase-js";
 
+function isUsableEnvValue(value: string | undefined) {
+  if (!value) return false;
+
+  const normalized = value.trim();
+
+  return (
+    normalized.length > 0 &&
+    !normalized.startsWith("your_") &&
+    !normalized.includes("your_project")
+  );
+}
+
 export function isSupabaseBrowserConfigured() {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    isUsableEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+      isUsableEnvValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   );
 }
 

@@ -27,15 +27,19 @@ import { isClosed } from "@/lib/utils/formatters";
 import { buildReportText } from "@/lib/utils/dashboardUtils";
 
 const STORAGE_KEY = "civicops-ai-complaints-v2";
+const SELECTED_ID_STORAGE_KEY = "civicops-ai-selected-complaint-v2";
+const LAST_CREATED_ID_STORAGE_KEY = "civicops-ai-last-created-v2";
 
 const initialForm: ComplaintInput = {
   citizenName: "",
   citizenContact: "",
-  description:
-    "Garbage has not been collected near Sector 14 market for 5 days. Bad smell is spreading and many families are affected.",
-  locationText: "Sector 14",
+  description: "",
+  locationText: "",
   imageHint: "",
   imageUrl: "",
+  latitude: undefined,
+  longitude: undefined,
+  locationAccuracy: undefined,
   locationSource: "manual",
 };
 
@@ -62,6 +66,13 @@ type ComplaintActionApiResponse = {
   message?: string;
 };
 
+type ReportApiResponse = {
+  success: boolean;
+  mode: "local" | "supabase";
+  reportText?: string;
+  message?: string;
+};
+
 type HealthApiResponse = {
   success: boolean;
   health?: SystemHealth;
@@ -74,9 +85,14 @@ type SafeLocalStorage = {
 };
 
 function isSupabaseEnabledInBrowser() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    supabaseUrl &&
+      supabaseAnonKey &&
+      !supabaseUrl.startsWith("your_") &&
+      !supabaseAnonKey.startsWith("your_")
   );
 }
 
@@ -122,6 +138,60 @@ function writeLocalComplaints(complaints: Complaint[]) {
   storage.setItem(STORAGE_KEY, JSON.stringify(complaints));
 }
 
+function readLocalValue(key: string) {
+  const storage = getBrowserStorage();
+
+  if (!storage) return null;
+
+  return storage.getItem(key);
+}
+
+function writeLocalValue(key: string, value: string | null) {
+  const storage = getBrowserStorage();
+
+  if (!storage) return;
+
+  storage.setItem(key, value ?? "");
+}
+
+function getComplaintTime(complaint: Complaint) {
+  return new Date(complaint.updatedAt || complaint.createdAt).getTime();
+}
+
+function mergeComplaintLists(
+  primaryComplaints: Complaint[],
+  cachedComplaints: Complaint[]
+) {
+  const byId = new Map<string, Complaint>();
+
+  for (const complaint of cachedComplaints) {
+    byId.set(complaint.id, complaint);
+  }
+
+  for (const complaint of primaryComplaints) {
+    const cached = byId.get(complaint.id);
+
+    if (!cached || getComplaintTime(complaint) >= getComplaintTime(cached)) {
+      byId.set(complaint.id, complaint);
+    }
+  }
+
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+function getRememberedSelectedId(complaints: Complaint[]) {
+  const rememberedSelectedId = readLocalValue(SELECTED_ID_STORAGE_KEY);
+  const rememberedLastCreatedId = readLocalValue(LAST_CREATED_ID_STORAGE_KEY);
+
+  const candidate = [rememberedSelectedId, rememberedLastCreatedId].find(
+    (id) => id && complaints.some((complaint) => complaint.id === id)
+  );
+
+  return candidate ?? complaints[0]?.id ?? null;
+}
+
 export function useCivicOpsState() {
   const [activeView, setActiveView] = useState<DashboardView>("overview");
   const [form, setForm] = useState<ComplaintInput>(initialForm);
@@ -131,6 +201,10 @@ export function useCivicOpsState() {
 
   const [dataMode, setDataMode] = useState<"local" | "supabase">("local");
   const [isLoading, setIsLoading] = useState(true);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [generatedReportText, setGeneratedReportText] = useState<string | null>(
+    null
+  );
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const [systemError, setSystemError] = useState<string | null>(null);
 
@@ -151,28 +225,83 @@ export function useCivicOpsState() {
   };
 
   const submitOfficerClosureProof = (
-  id: string,
-  closureNote: string,
-  closureImageUrl?: string
-) => {
-  setComplaints((current) => {
-    const updated = current.map((item) => {
-      if (item.id !== id) return item;
+    id: string,
+    closureNote: string,
+    closureImageUrl?: string
+  ) => {
+    const currentComplaint = complaints.find((complaint) => complaint.id === id);
 
-      return addOfficerClosureProof(item, closureNote, closureImageUrl);
-    });
+    if (!currentComplaint) return;
 
-    writeLocalComplaints(updated);
+    const applyLocalClosure = () => {
+      setComplaints((current) => {
+        const updated = current.map((item) => {
+          if (item.id !== id) return item;
 
-    return updated;
-  });
-};
+          return addOfficerClosureProof(item, closureNote, closureImageUrl);
+        });
+
+        writeLocalComplaints(updated);
+
+        return updated;
+      });
+    };
+
+    if (dataMode !== "supabase" || !isSupabaseEnabledInBrowser()) {
+      applyLocalClosure();
+      return;
+    }
+
+    void (async () => {
+      try {
+        const response = await fetch(`/api/complaints/${id}/closure`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            complaint: currentComplaint,
+            closureNote,
+            closureImageUrl,
+          }),
+        });
+
+        const result = (await response.json()) as ComplaintActionApiResponse;
+
+        if (response.ok && result.success && result.complaint) {
+          setComplaints((current) => {
+            const updated = current.map((item) =>
+              item.id === id ? (result.complaint as Complaint) : item
+            );
+
+            writeLocalComplaints(updated);
+
+            return updated;
+          });
+
+          return;
+        }
+      } catch (error) {
+        console.error("[closure] API failed, using local fallback", error);
+      }
+
+      applyLocalClosure();
+    })();
+  };
 
   const loadComplaints = async () => {
     setIsLoading(true);
     setSystemError(null);
 
     try {
+      const local = readLocalComplaints();
+
+      if (local) {
+        setComplaints(local);
+        setSelectedId(getRememberedSelectedId(local));
+        setLastCreatedId(readLocalValue(LAST_CREATED_ID_STORAGE_KEY));
+      }
+
       await loadSystemHealth();
 
       if (isSupabaseEnabledInBrowser()) {
@@ -184,25 +313,34 @@ export function useCivicOpsState() {
           result.configured &&
           Array.isArray(result.complaints)
         ) {
-          setComplaints(result.complaints);
-          setSelectedId(result.complaints[0]?.id ?? null);
+          const mergedComplaints = mergeComplaintLists(
+            result.complaints,
+            local ?? []
+          );
+          const nextComplaints =
+            mergedComplaints.length > 0
+              ? mergedComplaints
+              : local ?? getSeedComplaints();
+
+          setComplaints(nextComplaints);
+          setSelectedId(getRememberedSelectedId(nextComplaints));
+          setLastCreatedId(readLocalValue(LAST_CREATED_ID_STORAGE_KEY));
           setDataMode("supabase");
+          writeLocalComplaints(nextComplaints);
           return;
         }
       }
 
-      const local = readLocalComplaints();
-
       if (local) {
         setComplaints(local);
-        setSelectedId(local[0]?.id ?? null);
+        setSelectedId(getRememberedSelectedId(local));
         setDataMode("local");
         return;
       }
 
       const initial = getSeedComplaints();
       setComplaints(initial);
-      setSelectedId(initial[0]?.id ?? null);
+      setSelectedId(getRememberedSelectedId(initial));
       writeLocalComplaints(initial);
       setDataMode("local");
     } catch (error) {
@@ -214,7 +352,7 @@ export function useCivicOpsState() {
 
       const local = readLocalComplaints() ?? getSeedComplaints();
       setComplaints(local);
-      setSelectedId(local[0]?.id ?? null);
+      setSelectedId(getRememberedSelectedId(local));
       writeLocalComplaints(local);
       setDataMode("local");
     } finally {
@@ -232,6 +370,18 @@ export function useCivicOpsState() {
     }
   }, [complaints, dataMode]);
 
+  useEffect(() => {
+    writeLocalValue(SELECTED_ID_STORAGE_KEY, selectedId);
+  }, [selectedId]);
+
+  useEffect(() => {
+    writeLocalValue(LAST_CREATED_ID_STORAGE_KEY, lastCreatedId);
+  }, [lastCreatedId]);
+
+  useEffect(() => {
+    setGeneratedReportText(null);
+  }, [complaints]);
+
   const selectedComplaint = useMemo(() => {
     return complaints.find((item) => item.id === selectedId) ?? complaints[0] ?? null;
   }, [complaints, selectedId]);
@@ -240,9 +390,11 @@ export function useCivicOpsState() {
     return buildTransparencyReport(complaints);
   }, [complaints]);
 
-  const reportText = useMemo(() => {
+  const fallbackReportText = useMemo(() => {
     return buildReportText(complaints);
   }, [complaints]);
+
+  const reportText = generatedReportText ?? fallbackReportText;
 
   const predictedRisks = useMemo(() => {
     return buildPredictedRisks(complaints);
@@ -262,7 +414,11 @@ export function useCivicOpsState() {
   }, [complaints]);
 
   const submitComplaint = async () => {
-    if (!form.description.trim() || !form.locationText.trim()) {
+    if (
+      !form.description.trim() ||
+      typeof form.latitude !== "number" ||
+      typeof form.longitude !== "number"
+    ) {
       return null;
     }
 
@@ -293,10 +449,7 @@ export function useCivicOpsState() {
         setActiveView("admin");
         setForm(initialForm);
         setDataMode(result.mode === "supabase" ? "supabase" : "local");
-
-        if (result.mode !== "supabase") {
-          writeLocalComplaints(updatedComplaints);
-        }
+        writeLocalComplaints(updatedComplaints);
 
         return complaint;
       }
@@ -346,9 +499,15 @@ export function useCivicOpsState() {
         if (response.ok && result.success && result.complaint) {
           const updatedComplaint = result.complaint;
 
-          setComplaints((current) =>
-            current.map((item) => (item.id === id ? updatedComplaint : item))
-          );
+          setComplaints((current) => {
+            const updated = current.map((item) =>
+              item.id === id ? updatedComplaint : item
+            );
+
+            writeLocalComplaints(updated);
+
+            return updated;
+          });
 
           return;
         }
@@ -385,14 +544,38 @@ export function useCivicOpsState() {
     void runComplaintAction(id, "verify", rejectResolutionByCitizen, "reject");
   };
 
+  const generateGovernanceReport = async () => {
+    setIsGeneratingReport(true);
+
+    try {
+      const response = await fetch("/api/reports/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          complaints,
+        }),
+      });
+
+      const result = (await response.json()) as ReportApiResponse;
+
+      if (response.ok && result.success && result.reportText) {
+        setGeneratedReportText(result.reportText);
+        setDataMode(result.mode === "supabase" ? "supabase" : dataMode);
+      }
+    } catch (error) {
+      console.error("[generateGovernanceReport]", error);
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
   const runAutomationScan = () => {
     const updatedComplaints = runAutoEscalationAgent(complaints);
     setComplaints(updatedComplaints);
     setActiveView("intelligence");
-
-    if (dataMode === "local") {
-      writeLocalComplaints(updatedComplaints);
-    }
+    writeLocalComplaints(updatedComplaints);
   };
 
   const resetDemo = () => {
@@ -425,6 +608,7 @@ export function useCivicOpsState() {
     predictedRisks,
     criticalOpen,
     slaRisk,
+    isGeneratingReport,
 
     dataMode,
     isLoading,
@@ -439,6 +623,7 @@ export function useCivicOpsState() {
     verifyCitizenResolution,
     rejectCitizenResolution,
     submitOfficerClosureProof,
+    generateGovernanceReport,
     runAutomationScan,
     resetDemo,
   };

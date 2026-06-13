@@ -10,11 +10,11 @@ export default function AdminRolePage() {
   return (
     <AppFrame
       title="Admin Control Center"
-      description="Municipal admins monitor complaints, filter queues, update status, escalate delayed issues, and review citizen verification."
+      description="Monitor complaints, evidence, routing, and SLA risk."
       dataMode={civic.dataMode}
-    isLoading={civic.isLoading}
-       systemHealth={civic.systemHealth}
-       onRefresh={civic.refreshComplaints}
+      isLoading={civic.isLoading}
+      systemHealth={civic.systemHealth}
+      onRefresh={civic.refreshComplaints}
     >
       <AdminControlCenter
         complaints={civic.complaints}

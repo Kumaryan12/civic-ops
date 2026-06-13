@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { Complaint } from "@/types";
 import { buildTransparencyReport } from "@/lib/agents";
+import { enhanceGovernanceReportWithLlm } from "@/lib/agents/governanceReportAgent";
 import { buildReportText } from "@/lib/utils/dashboardUtils";
 import { getComplaintsFromSupabase } from "@/lib/services/complaintStorage";
 import { saveGovernanceReportToSupabase } from "@/lib/services/reportService";
@@ -19,12 +20,17 @@ export async function POST(request: Request) {
     }
 
     const report = buildTransparencyReport(complaints);
-    const reportText = buildReportText(complaints);
+    const fallbackReportText = buildReportText(complaints);
+    const reportText = await enhanceGovernanceReportWithLlm(
+      report,
+      complaints,
+      fallbackReportText
+    );
 
     let reportId: string | null = null;
 
     if (isSupabaseServerConfigured()) {
-      reportId = await saveGovernanceReportToSupabase(complaints);
+      reportId = await saveGovernanceReportToSupabase(complaints, reportText);
     }
 
     return NextResponse.json({

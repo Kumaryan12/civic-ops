@@ -104,9 +104,9 @@ export default function SupervisorDashboard({
       {/* Header */}
       <div>
         <span className="text-brand" style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>
-          Escalation Command
+          Supervisor desk
         </span>
-        <h2 style={{ margin: 0, fontSize: "24px" }}>Active Exceptions & Breaches</h2>
+        <h2 style={{ margin: 0, fontSize: "24px" }}>Escalated and delayed cases</h2>
       </div>
 
       {/* Metrics Row */}
@@ -204,8 +204,8 @@ export default function SupervisorDashboard({
           {!selectedComplaint ? (
             <div className="card" style={{ borderStyle: "dashed", borderColor: "var(--border-focus)", textAlign: "center", padding: "64px 24px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--border-focus)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: "12px" }}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
-              <strong style={{ fontSize: "15px", color: "var(--text)" }}>No Exception Selected</strong>
-              <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px", maxWidth: "280px" }}>Select a case from the queue to review escalation details and authorize next steps.</p>
+              <strong style={{ fontSize: "15px", color: "var(--text)" }}>No escalation selected</strong>
+              <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px", maxWidth: "280px" }}>Select a case to review the delay or escalation reason.</p>
             </div>
           ) : (
             <div className="card" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
@@ -248,10 +248,13 @@ export default function SupervisorDashboard({
 
               <div style={{ display: "flex", gap: "12px", marginTop: "8px", paddingTop: "20px", borderTop: "1px solid var(--border)" }}>
                 <button className="btn primary" onClick={() => onProgress(selectedComplaint.id)} style={{ flex: 1 }}>
-                  Authorize Override
+                  Approve urgent action
                 </button>
                 <button className="btn secondary" onClick={() => onEscalate(selectedComplaint.id)} style={{ color: "var(--critical)", borderColor: "rgba(225, 29, 72, 0.3)" }}>
-                  Elevate Tier
+                  Escalate level
+                </button>
+                <button className="btn secondary" onClick={() => onProgress(selectedComplaint.id)}>
+                  Send back to department
                 </button>
               </div>
 
@@ -263,8 +266,8 @@ export default function SupervisorDashboard({
       {/* Department Intelligence */}
       <div className="card">
         <div style={{ marginBottom: "20px" }}>
-          <h2 style={{ margin: "0 0 4px", fontSize: "18px" }}>Operational Delay Intel</h2>
-          <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>Real-time backlog and efficiency tracking across all municipal departments.</p>
+          <h2 style={{ margin: "0 0 4px", fontSize: "18px" }}>Department delay summary</h2>
+          <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>Backlog and SLA performance by department.</p>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
@@ -301,7 +304,7 @@ export default function SupervisorDashboard({
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
             </div>
             <div>
-              <strong style={{ display: "block", fontSize: "14px", color: "var(--text)", marginBottom: "4px" }}>AI System Recommendation</strong>
+              <strong style={{ display: "block", fontSize: "14px", color: "var(--text)", marginBottom: "4px" }}>AI Recommendation</strong>
               <p className="text-muted" style={{ margin: 0, fontSize: "13px", lineHeight: "1.5" }}>
                 <strong>{worstDepartment.department}</strong> is currently operating with the lowest efficiency score across the network. Review pending assignments and manpower allocation to mitigate cascading SLA breaches.
               </p>

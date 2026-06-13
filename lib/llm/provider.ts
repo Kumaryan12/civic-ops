@@ -2,7 +2,9 @@ import OpenAI from "openai";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
-export type LlmProvider = "openai" | "anthropic" | "none";
+export type LlmProvider = "openai" | "anthropic" | "groq" | "none";
+
+const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 
 export const LlmStructuredResponseSchema = z.object({
   issueType: z.string(),
@@ -16,22 +18,42 @@ export const LlmStructuredResponseSchema = z.object({
 
 export type LlmStructuredResponse = z.infer<typeof LlmStructuredResponseSchema>;
 
-function getConfiguredProvider(): LlmProvider {
+function isUsableEnvValue(value: string | undefined) {
+  if (!value) return false;
+
+  const normalized = value.trim();
+
+  return (
+    normalized.length > 0 &&
+    !normalized.startsWith("your_") &&
+    !normalized.includes("your_")
+  );
+}
+
+export function getConfiguredProvider(): LlmProvider {
   const requested = process.env.LLM_PROVIDER;
 
-  if (requested === "anthropic" && process.env.ANTHROPIC_API_KEY) {
+  if (requested === "groq" && isUsableEnvValue(process.env.GROQ_API_KEY)) {
+    return "groq";
+  }
+
+  if (requested === "anthropic" && isUsableEnvValue(process.env.ANTHROPIC_API_KEY)) {
     return "anthropic";
   }
 
-  if (requested === "openai" && process.env.OPENAI_API_KEY) {
+  if (requested === "openai" && isUsableEnvValue(process.env.OPENAI_API_KEY)) {
     return "openai";
   }
 
-  if (process.env.OPENAI_API_KEY) {
+  if (isUsableEnvValue(process.env.OPENAI_API_KEY)) {
     return "openai";
   }
 
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (isUsableEnvValue(process.env.GROQ_API_KEY)) {
+    return "groq";
+  }
+
+  if (isUsableEnvValue(process.env.ANTHROPIC_API_KEY)) {
     return "anthropic";
   }
 
@@ -54,7 +76,15 @@ export function isLlmConfigured() {
   return getConfiguredProvider() !== "none";
 }
 
-export async function callStructuredLlm(prompt: string) {
+export async function callJsonLlm<T>(
+  prompt: string,
+  schema: z.ZodType<T>,
+  options: {
+    system?: string;
+    maxTokens?: number;
+    temperature?: number;
+  } = {}
+) {
   const provider = getConfiguredProvider();
 
   if (provider === "none") {
@@ -62,18 +92,27 @@ export async function callStructuredLlm(prompt: string) {
   }
 
   try {
-    if (provider === "openai") {
+    if (provider === "openai" || provider === "groq") {
       const client = new OpenAI({
-        apiKey: process.env.OPENAI_API_KEY,
+        apiKey:
+          provider === "groq"
+            ? process.env.GROQ_API_KEY
+            : process.env.OPENAI_API_KEY,
+        baseURL: provider === "groq" ? GROQ_BASE_URL : undefined,
       });
 
       const response = await client.chat.completions.create({
-        model: "gpt-4o-mini",
-        temperature: 0.2,
+        model:
+          provider === "groq"
+            ? process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile"
+            : process.env.OPENAI_MODEL ?? "gpt-4o-mini",
+        temperature: options.temperature ?? 0.2,
+        max_tokens: options.maxTokens,
         messages: [
           {
             role: "system",
             content:
+              options.system ??
               "You are a civic operations AI agent. Return only valid JSON. Do not include markdown.",
           },
           {
@@ -90,7 +129,7 @@ export async function callStructuredLlm(prompt: string) {
 
       const parsed = JSON.parse(jsonText) as unknown;
 
-      return LlmStructuredResponseSchema.parse(parsed);
+      return schema.parse(parsed);
     }
 
     if (provider === "anthropic") {
@@ -99,9 +138,12 @@ export async function callStructuredLlm(prompt: string) {
       });
 
       const response = await client.messages.create({
-        model: "claude-3-5-sonnet-latest",
-        max_tokens: 900,
-        temperature: 0.2,
+        model: process.env.ANTHROPIC_MODEL ?? "claude-3-5-sonnet-latest",
+        max_tokens: options.maxTokens ?? 900,
+        temperature: options.temperature ?? 0.2,
+        system:
+          options.system ??
+          "You are a civic operations AI agent. Return only valid JSON. Do not include markdown.",
         messages: [
           {
             role: "user",
@@ -122,7 +164,7 @@ export async function callStructuredLlm(prompt: string) {
 
       const parsed = JSON.parse(jsonText) as unknown;
 
-      return LlmStructuredResponseSchema.parse(parsed);
+      return schema.parse(parsed);
     }
 
     return null;
@@ -130,4 +172,8 @@ export async function callStructuredLlm(prompt: string) {
     console.error("[LLM Provider] Falling back to deterministic agents", error);
     return null;
   }
+}
+
+export async function callStructuredLlm(prompt: string) {
+  return callJsonLlm(prompt, LlmStructuredResponseSchema);
 }

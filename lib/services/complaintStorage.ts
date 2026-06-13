@@ -10,6 +10,26 @@ function toNumber(value: unknown, fallback = 0) {
   return fallback;
 }
 
+function isMissingLocationColumnError(error: { message?: string } | null) {
+  const message = error?.message ?? "";
+
+  return (
+    message.includes("location_source") ||
+    message.includes("location_accuracy")
+  );
+}
+
+function withoutOptionalLocationColumns<T extends Record<string, unknown>>(
+  payload: T
+) {
+  const next = { ...payload };
+
+  delete next.location_source;
+  delete next.location_accuracy;
+
+  return next;
+}
+
 type ComplaintRow = {
   id: string;
   public_id: string;
@@ -19,6 +39,11 @@ type ComplaintRow = {
   description: string;
   image_url: string | null;
   image_hint: string | null;
+  image_analysis: Complaint["imageAnalysis"] | null;
+  work_order: Complaint["workOrder"] | null;
+  closure_note: string | null;
+  closure_image_url: string | null;
+  resolved_at: string | null;
   issue_type: Complaint["issueType"];
   issue_label: string;
   urgency_signals: string[] | null;
@@ -27,6 +52,8 @@ type ComplaintRow = {
   municipality: string;
   latitude: number | string;
   longitude: number | string;
+  location_source: "manual" | "device" | null;
+  location_accuracy: number | string | null;
   department_name: string;
   severity_score: number;
   priority: Complaint["priority"];
@@ -71,6 +98,11 @@ function rowToComplaint(
     description: row.description,
     imageHint: row.image_hint ?? undefined,
     imageUrl: row.image_url ?? undefined,
+    imageAnalysis: row.image_analysis ?? undefined,
+    workOrder: row.work_order ?? undefined,
+    closureNote: row.closure_note ?? undefined,
+    closureImageUrl: row.closure_image_url ?? undefined,
+    resolvedAt: row.resolved_at ?? undefined,
 
     issueType: row.issue_type,
     issueLabel: row.issue_label,
@@ -81,6 +113,11 @@ function rowToComplaint(
     municipality: row.municipality,
     latitude: toNumber(row.latitude),
     longitude: toNumber(row.longitude),
+    locationSource: row.location_source ?? "manual",
+    locationAccuracy:
+      row.location_accuracy === null || row.location_accuracy === undefined
+        ? undefined
+        : toNumber(row.location_accuracy),
 
     departmentId: "",
     departmentName: row.department_name,
@@ -173,9 +210,7 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
 
   const supabase = createSupabaseServiceClient();
 
-  const { data: insertedComplaint, error: complaintError } = await supabase
-    .from("complaints")
-    .insert({
+  const insertPayload = {
       public_id: complaint.id,
       citizen_name: complaint.citizenName,
       citizen_contact: complaint.citizenContact,
@@ -183,6 +218,11 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
       description: complaint.description,
       image_url: complaint.imageUrl ?? null,
       image_hint: complaint.imageHint ?? null,
+      image_analysis: complaint.imageAnalysis ?? null,
+      work_order: complaint.workOrder ?? null,
+      closure_note: complaint.closureNote ?? null,
+      closure_image_url: complaint.closureImageUrl ?? null,
+      resolved_at: complaint.resolvedAt ?? null,
       issue_type: complaint.issueType,
       issue_label: complaint.issueLabel,
       urgency_signals: complaint.urgencySignals,
@@ -191,6 +231,8 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
       municipality: complaint.municipality,
       latitude: complaint.latitude,
       longitude: complaint.longitude,
+      location_source: complaint.locationSource ?? "manual",
+      location_accuracy: complaint.locationAccuracy ?? null,
       department_name: complaint.departmentName,
       severity_score: complaint.severityScore,
       priority: complaint.priority,
@@ -204,12 +246,31 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
       escalated_to: complaint.escalatedTo ?? null,
       created_at: complaint.createdAt,
       updated_at: complaint.updatedAt,
-    })
+    };
+
+  let { data: insertedComplaint, error: complaintError } = await supabase
+    .from("complaints")
+    .insert(insertPayload)
     .select("id")
     .single();
 
+  if (isMissingLocationColumnError(complaintError)) {
+    const retry = await supabase
+      .from("complaints")
+      .insert(withoutOptionalLocationColumns(insertPayload))
+      .select("id")
+      .single();
+
+    insertedComplaint = retry.data;
+    complaintError = retry.error;
+  }
+
   if (complaintError) {
     throw new Error(`Failed to save complaint: ${complaintError.message}`);
+  }
+
+  if (!insertedComplaint) {
+    throw new Error("Failed to save complaint: no inserted complaint returned.");
   }
 
   const databaseComplaintId = insertedComplaint.id as string;
@@ -273,15 +334,18 @@ export async function updateComplaintInSupabase(complaint: Complaint) {
 
   const databaseComplaintId = existingComplaint.id as string;
 
-  const { error: updateError } = await supabase
-    .from("complaints")
-    .update({
+  const updatePayload = {
       title: complaint.title,
       citizen_name: complaint.citizenName,
       citizen_contact: complaint.citizenContact,
       description: complaint.description,
       image_url: complaint.imageUrl ?? null,
       image_hint: complaint.imageHint ?? null,
+      image_analysis: complaint.imageAnalysis ?? null,
+      work_order: complaint.workOrder ?? null,
+      closure_note: complaint.closureNote ?? null,
+      closure_image_url: complaint.closureImageUrl ?? null,
+      resolved_at: complaint.resolvedAt ?? null,
       issue_type: complaint.issueType,
       issue_label: complaint.issueLabel,
       urgency_signals: complaint.urgencySignals,
@@ -290,6 +354,8 @@ export async function updateComplaintInSupabase(complaint: Complaint) {
       municipality: complaint.municipality,
       latitude: complaint.latitude,
       longitude: complaint.longitude,
+      location_source: complaint.locationSource ?? "manual",
+      location_accuracy: complaint.locationAccuracy ?? null,
       department_name: complaint.departmentName,
       severity_score: complaint.severityScore,
       priority: complaint.priority,
@@ -302,8 +368,21 @@ export async function updateComplaintInSupabase(complaint: Complaint) {
       escalation_level: complaint.escalationLevel,
       escalated_to: complaint.escalatedTo ?? null,
       updated_at: complaint.updatedAt,
-    })
+    };
+
+  let { error: updateError } = await supabase
+    .from("complaints")
+    .update(updatePayload)
     .eq("id", databaseComplaintId);
+
+  if (isMissingLocationColumnError(updateError)) {
+    const retry = await supabase
+      .from("complaints")
+      .update(withoutOptionalLocationColumns(updatePayload))
+      .eq("id", databaseComplaintId);
+
+    updateError = retry.error;
+  }
 
   if (updateError) {
     throw new Error(`Failed to update complaint: ${updateError.message}`);

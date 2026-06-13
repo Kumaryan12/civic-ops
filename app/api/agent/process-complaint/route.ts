@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { Complaint, ComplaintInput } from "@/types";
-import { processComplaint } from "@/lib/agents";
-import { enhanceComplaintWithLlm } from "@/lib/agents/llmComplaintAgent";
+import { classifyComplaintWithLlm } from "@/lib/agents/llmCivicClassifier";
+import { runComplaintOrchestrator } from "@/lib/agents/orchestrator";
 import {
   getComplaintsFromSupabase,
   saveComplaintToSupabase,
@@ -24,8 +24,7 @@ function isValidComplaintInput(value: unknown): value is ProcessComplaintRequest
   return (
     typeof input.description === "string" &&
     input.description.trim().length > 0 &&
-    typeof input.locationText === "string" &&
-    input.locationText.trim().length > 0
+    typeof input.locationText === "string"
   );
 }
 
@@ -37,7 +36,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          message: "description and locationText are required.",
+          message: "description is required.",
         },
         {
           status: 400,
@@ -53,30 +52,29 @@ export async function POST(request: Request) {
       existingComplaints = body.existingComplaints;
     }
 
-   const complaintInput: ComplaintInput = {
-  citizenName: body.citizenName ?? "",
-  citizenContact: body.citizenContact ?? "",
-  description: body.description,
-  locationText: body.locationText,
-  imageHint: body.imageHint ?? "",
-  imageUrl: body.imageUrl ?? "",
-  latitude: typeof body.latitude === "number" ? body.latitude : undefined,
-  longitude: typeof body.longitude === "number" ? body.longitude : undefined,
-  locationAccuracy:
-    typeof body.locationAccuracy === "number"
-      ? body.locationAccuracy
-      : undefined,
-  locationSource: body.locationSource === "device" ? "device" : "manual",
-};
-const deterministicComplaint = processComplaint(
-  complaintInput,
-  existingComplaints
-);
+    const complaintInput: ComplaintInput = {
+      citizenName: body.citizenName ?? "",
+      citizenContact: body.citizenContact ?? "",
+      description: body.description,
+      locationText: body.locationText,
+      imageHint: body.imageHint ?? "",
+      imageUrl: body.imageUrl ?? "",
+      latitude: typeof body.latitude === "number" ? body.latitude : undefined,
+      longitude: typeof body.longitude === "number" ? body.longitude : undefined,
+      locationAccuracy:
+        typeof body.locationAccuracy === "number"
+          ? body.locationAccuracy
+          : undefined,
+      locationSource: body.locationSource === "device" ? "device" : "manual",
+    };
 
-const complaint = await enhanceComplaintWithLlm(
-  complaintInput,
-  deterministicComplaint
-);
+    const aiAnalysis = await classifyComplaintWithLlm(complaintInput);
+
+    const { complaint } = await runComplaintOrchestrator(
+      complaintInput,
+      existingComplaints,
+      aiAnalysis
+    );
 
     let databaseId: string | null = null;
 

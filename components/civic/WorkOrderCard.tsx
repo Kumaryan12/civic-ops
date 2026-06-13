@@ -2,13 +2,16 @@
 "use client";
 
 import { useState } from "react";
-import type { Complaint, IssueType } from "@/types";
+import type { Complaint, IssueType, WorkOrderGuidance } from "@/types";
+import type { FieldOfficerProfile } from "@/lib/officers";
+import { getOfficerForComplaint } from "@/lib/officers";
 import { getHoursUntilDeadline, getSlaState } from "@/lib/agents";
 import { toneClass } from "@/lib/utils/formatters";
 import ImageEvidencePanel from "@/components/shared/ImageEvidencePanel";
 
 interface WorkOrderCardProps {
   complaint: Complaint;
+  officerProfile?: FieldOfficerProfile;
   onProgress: () => void;
   onEscalate: () => void;
   onSubmitClosureProof?: (
@@ -145,6 +148,7 @@ function getSlaInfo(complaint: Complaint) {
 
 export default function WorkOrderCard({
   complaint,
+  officerProfile,
   onProgress,
   onEscalate,
   onSubmitClosureProof,
@@ -152,7 +156,11 @@ export default function WorkOrderCard({
   const [closureNote, setClosureNote] = useState("");
   const [closureImageUrl, setClosureImageUrl] = useState("");
 
-  const template = WORK_ORDER_TEMPLATES[complaint.issueType];
+  const template: WorkOrderGuidance = complaint.workOrder ?? {
+    ...WORK_ORDER_TEMPLATES[complaint.issueType],
+    source: "template",
+  };
+  const assignedOfficer = officerProfile ?? getOfficerForComplaint(complaint);
   const slaInfo = getSlaInfo(complaint);
 
   const handleClosureImageUpload = async (
@@ -199,6 +207,9 @@ export default function WorkOrderCard({
             Generated Work Order
           </span>
           <h3 style={{ margin: 0, fontSize: "20px" }}>{template.taskTitle}</h3>
+          <span className="text-muted" style={{ display: "block", marginTop: "6px", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+            {template.source === "llm" ? "LLM Generated" : "Template Fallback"}
+          </span>
         </div>
         <span className={`badge ${toneClass(complaint.priority)}`}>
           {complaint.priority}
@@ -220,10 +231,37 @@ export default function WorkOrderCard({
         <div>
           <span className="text-muted" style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Department</span>
           <strong style={{ fontSize: "14px" }}>{complaint.departmentName}</strong>
+          {assignedOfficer && (
+            <span className="text-muted" style={{ display: "block", marginTop: "4px", fontSize: "11px" }}>
+              Field team: {assignedOfficer.name}
+            </span>
+          )}
         </div>
         <div>
           <span className="text-muted" style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Location</span>
           <strong style={{ fontSize: "14px" }}>{complaint.ward} - {complaint.locationText}</strong>
+          {complaint.ward === "Jurisdiction pending" && (
+            <span className="text-muted" style={{ display: "block", marginTop: "4px", fontSize: "11px" }}>
+              Jurisdiction pending - exact GPS captured
+            </span>
+          )}
+        </div>
+        <div>
+          <span className="text-muted" style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Coordinates</span>
+          <strong style={{ fontSize: "14px", fontFamily: "monospace" }}>
+            {complaint.latitude.toFixed(5)}, {complaint.longitude.toFixed(5)}
+          </strong>
+        </div>
+        <div>
+          <span className="text-muted" style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>Location Source</span>
+          <strong style={{ fontSize: "14px" }}>
+            {complaint.locationSource === "device" ? "GPS location" : "Manual location"}
+          </strong>
+          {typeof complaint.locationAccuracy === "number" && (
+            <span className="text-muted" style={{ display: "block", marginTop: "4px", fontSize: "11px" }}>
+              Accuracy: {Math.round(complaint.locationAccuracy)}m
+            </span>
+          )}
         </div>
         <div>
           <span className="text-muted" style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>SLA Status</span>

@@ -18,8 +18,7 @@ interface AppFrameProps {
 }
 
 const NAV_ITEMS = [
-  { label: "Overview", href: "/" },
-  { label: "Citizen Portal", href: "/citizen" },
+  { label: "Citizen Portal", href: "/" },
   { label: "Admin Control", href: "/admin" },
   { label: "Field Officer", href: "/officer" },
   { label: "Supervisor", href: "/supervisor" },
@@ -29,7 +28,7 @@ const NAV_ITEMS = [
 
 export default function AppFrame({
   title,
-  description, // Destructured but optional, handled via clean typography if needed
+  description,
   children,
   dataMode = "local",
   isLoading = false,
@@ -71,7 +70,11 @@ export default function AppFrame({
         <header className="ops-topbar">
           <div className="ops-topbar-title">
             <h1>{title}</h1>
-            {description && <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "13px" }}>{description}</p>}
+            {description && (
+              <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "12px" }}>
+                {description}
+              </p>
+            )}
           </div>
 
           <div className="ops-topbar-actions">

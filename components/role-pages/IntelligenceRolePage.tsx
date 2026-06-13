@@ -14,16 +14,15 @@ export default function IntelligenceRolePage() {
   return (
     <AppFrame
       title="City Intelligence"
-      description="City officials can monitor hotspots, duplicate clusters, predicted risks, SLA queues, and ward-level civic load."
-    
-    dataMode={civic.dataMode}
-  isLoading={civic.isLoading}
-  systemHealth={civic.systemHealth}
-  onRefresh={civic.refreshComplaints}
-  >
+      description="Monitor hotspots, risk zones, and ward load."
+      dataMode={civic.dataMode}
+      isLoading={civic.isLoading}
+      systemHealth={civic.systemHealth}
+      onRefresh={civic.refreshComplaints}
+    >
       <div className="hero-actions route-actions">
         <button className="btn" onClick={runScan}>
-          Run autonomous scan
+          Refresh risk scan
         </button>
       </div>
 

@@ -10,11 +10,11 @@ export default function SupervisorRolePage() {
   return (
     <AppFrame
       title="Supervisor Escalation"
-      description="Supervisors review SLA breaches, escalated complaints, critical issues, repeated civic clusters, and department delay intelligence."
-    dataMode={civic.dataMode}
-  isLoading={civic.isLoading}
-  systemHealth={civic.systemHealth}
-  onRefresh={civic.refreshComplaints}
+      description="Review escalated, breached, and critical cases."
+      dataMode={civic.dataMode}
+      isLoading={civic.isLoading}
+      systemHealth={civic.systemHealth}
+      onRefresh={civic.refreshComplaints}
     >
       <SupervisorDashboard
         complaints={civic.complaints}

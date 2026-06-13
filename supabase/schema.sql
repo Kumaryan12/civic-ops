@@ -62,6 +62,10 @@ create table if not exists complaints (
   image_url text,
   image_hint text,
   image_analysis jsonb,
+  work_order jsonb,
+  closure_note text,
+  closure_image_url text,
+  resolved_at timestamptz,
 
   issue_type text not null,
   issue_label text not null,
@@ -73,6 +77,8 @@ create table if not exists complaints (
   municipality text not null,
   latitude numeric not null,
   longitude numeric not null,
+  location_source text not null default 'manual',
+  location_accuracy numeric,
 
   department_id uuid references departments(id) on delete set null,
   department_name text not null,
@@ -106,6 +112,12 @@ create table if not exists complaints (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table complaints
+add column if not exists location_source text default 'manual';
+
+alter table complaints
+add column if not exists location_accuracy numeric;
 
 -- -----------------------------
 -- Complaint Updates

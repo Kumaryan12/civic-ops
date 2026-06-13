@@ -1,31 +1,12 @@
 import { NextResponse } from "next/server";
 import type { SystemHealth } from "@/types";
+import { getConfiguredProvider } from "@/lib/llm/provider";
 import { isSupabaseServerConfigured } from "@/lib/supabase/server";
 
-function getLlmProvider(): SystemHealth["llmProvider"] {
-  const requestedProvider = process.env.LLM_PROVIDER;
-
-  if (requestedProvider === "anthropic" && process.env.ANTHROPIC_API_KEY) {
-    return "anthropic";
-  }
-
-  if (requestedProvider === "openai" && process.env.OPENAI_API_KEY) {
-    return "openai";
-  }
-
-  if (process.env.OPENAI_API_KEY) {
-    return "openai";
-  }
-
-  if (process.env.ANTHROPIC_API_KEY) {
-    return "anthropic";
-  }
-
-  return "none";
-}
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const llmProvider = getLlmProvider();
+  const llmProvider: SystemHealth["llmProvider"] = getConfiguredProvider();
   const supabaseConfigured = isSupabaseServerConfigured();
 
   const health: SystemHealth = {

@@ -81,9 +81,9 @@ export default function CitizenTrackingPanel({
           <line x1="16" y1="17" x2="8" y2="17" />
           <line x1="10" y1="9" x2="8" y2="9" />
         </svg>
-        <strong style={{ fontSize: "15px", color: "var(--text)" }}>Select a Tracking Record</strong>
+        <strong style={{ fontSize: "15px", color: "var(--text)" }}>Track a complaint</strong>
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px", maxWidth: "280px" }}>
-          Submit a new report or search an existing ID to view live tracking details.
+          Submit a new report or search with your reference ID.
         </p>
       </div>
     );
@@ -107,7 +107,7 @@ export default function CitizenTrackingPanel({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <span className="text-brand" style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>
-            Live Tracking
+            Complaint status
           </span>
           <h3 style={{ margin: 0, fontSize: "20px" }}>{complaint.issueLabel}</h3>
         </div>
@@ -160,9 +160,8 @@ export default function CitizenTrackingPanel({
 
       <div style={{ height: "1px", background: "var(--border)", margin: "4px 0" }} />
 
-      {/* Timeline */}
       <div>
-        <h4 style={{ margin: "0 0 20px", fontSize: "16px" }}>Status History</h4>
+        <h4 style={{ margin: "0 0 20px", fontSize: "16px" }}>Status updates</h4>
         
         <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: "16px" }}>
           <div 
@@ -224,10 +223,6 @@ export default function CitizenTrackingPanel({
                     {item.note}
                   </p>
                   
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--muted)" }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    Actor: <span style={{ fontWeight: 600, color: "var(--soft)" }}>{item.by}</span>
-                  </div>
                 </div>
               </div>
             );
@@ -254,7 +249,7 @@ export default function CitizenTrackingPanel({
               Citizen Verification
             </h4>
             <p className="text-muted" style={{ margin: 0, fontSize: "13px", lineHeight: "1.5" }}>
-              Confirm if the municipal team has completely resolved your issue. If you indicate the issue persists, the system will reopen and escalate your report automatically.
+              Confirm once the municipal team marks the issue resolved.
             </p>
           </div>
 
@@ -280,7 +275,7 @@ export default function CitizenTrackingPanel({
             <div style={{ display: "flex", alignItems: "flex-start", gap: "8px", padding: "10px", background: "rgba(245, 158, 11, 0.05)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(245, 158, 11, 0.2)" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: "2px" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
               <p style={{ margin: 0, fontSize: "11px", color: "var(--muted)", lineHeight: "1.4" }}>
-                Verification becomes active once the officer marks the status as "Resolved". For this demo, clicking "No" will still bypass the lock and escalate the case.
+                Verification becomes active once the officer marks the complaint as resolved.
               </p>
             </div>
           )}

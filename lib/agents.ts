@@ -6,6 +6,7 @@ import {
 } from "@/lib/data";
 import type {
   AgentTraceItem,
+  AiComplaintAnalysis,
   Complaint,
   ComplaintInput,
   ComplaintStatus,
@@ -15,7 +16,7 @@ import type {
   TransparencyReport,
   WardLocation,
 } from "@/types";
-import { findNearestWard } from "@/lib/utils/location";
+
 export const STATUS_FLOW: ComplaintStatus[] = [
   "Reported",
   "Assigned",
@@ -253,26 +254,32 @@ export function findDuplicates(
 
 export function processComplaint(
   input: ComplaintInput,
-  existingComplaints: Complaint[]
+  existingComplaints: Complaint[],
+  aiAnalysis?: AiComplaintAnalysis | null
 ): Complaint {
   const now = new Date();
 
-  const issueType = classifyIssue(input.description);
+  const fallbackIssueType = classifyIssue(input.description);
+  const issueType = aiAnalysis?.issueType ?? fallbackIssueType;
+  const issueLabel = aiAnalysis?.issueLabel || ISSUE_LABELS[issueType];
   const manualLocationText = extractLocation(input);
 
   const hasDeviceLocation =
     typeof input.latitude === "number" && typeof input.longitude === "number";
 
-  const deviceWard = hasDeviceLocation
-    ? findNearestWard(input.latitude as number, input.longitude as number)
-    : null;
+  const mappedLocation = hasDeviceLocation
+    ? {
+        key: "device gps location",
+        ward: "Jurisdiction pending",
+        municipality: "GPS captured location",
+        latitude: input.latitude as number,
+        longitude: input.longitude as number,
+      }
+    : mapLocationToWard(manualLocationText);
 
-  const mappedLocation = deviceWard ?? mapLocationToWard(manualLocationText);
-
-  const locationText =
-    hasDeviceLocation && deviceWard
-      ? `${deviceWard.key} · GPS detected`
-      : manualLocationText;
+  const locationText = hasDeviceLocation
+    ? input.locationText.trim() || "Device GPS location"
+    : manualLocationText;
 
   const finalLatitude = hasDeviceLocation
     ? (input.latitude as number)
@@ -304,7 +311,10 @@ export function processComplaint(
   const department = routeDepartment(issueType);
   const slaHours = getSlaHours(issueType, priority);
   const slaDeadline = addHours(now, slaHours);
-  const urgencySignals = detectUrgencySignals(input.description);
+  const urgencySignals =
+    aiAnalysis && aiAnalysis.urgencySignals.length > 0
+      ? aiAnalysis.urgencySignals
+      : detectUrgencySignals(input.description);
 
   const clusterId =
     duplicates[0]?.clusterId ??
@@ -314,11 +324,27 @@ export function processComplaint(
 
   const trace: AgentTraceItem[] = [
     {
+      agent: "LLM Complaint Understanding Agent",
+      decision: aiAnalysis
+        ? `Classified as ${issueLabel}`
+        : `Deterministic fallback classified as ${ISSUE_LABELS[issueType]}`,
+      confidence: aiAnalysis?.confidence ?? (issueType === "other" ? 0.62 : 0.92),
+      detail: aiAnalysis
+        ? `${aiAnalysis.summary} ${aiAnalysis.reasoning}${
+            aiAnalysis.riskFactors.length > 0
+              ? ` Risk factors: ${aiAnalysis.riskFactors.join(", ")}.`
+              : ""
+          }`
+        : "LLM classifier was unavailable or returned invalid output, so deterministic keyword classification was used.",
+    },
+    {
       agent: "Complaint Understanding Agent",
-      decision: `Detected ${ISSUE_LABELS[issueType]}`,
-      confidence: issueType === "other" ? 0.62 : 0.92,
+      decision: `Detected ${issueLabel}`,
+      confidence: aiAnalysis?.confidence ?? (issueType === "other" ? 0.62 : 0.92),
       detail:
-        issueType === "other"
+        aiAnalysis
+          ? "Natural language complaint understanding completed before deterministic routing, SLA, and duplicate agents ran."
+          : issueType === "other"
           ? "No strong civic keyword found, so the complaint is routed to the civic response cell."
           : "Complaint text matched civic issue patterns and risk words.",
     },
@@ -326,29 +352,23 @@ export function processComplaint(
       agent: "Location Intelligence Agent",
       decision:
         locationSource === "device"
-          ? `Mapped device GPS coordinates to ${mappedLocation.ward}`
+          ? "Exact GPS captured; jurisdiction pending"
           : `Mapped manual location to ${mappedLocation.ward}`,
       confidence: locationSource === "device" ? 0.92 : 0.82,
       detail:
         locationSource === "device"
           ? `Device coordinates ${finalLatitude.toFixed(
               5
-            )}, ${finalLongitude.toFixed(5)} mapped to ${
-              mappedLocation.municipality
-            }${
-              deviceWard && "distanceKm" in deviceWard
-                ? `, nearest ward distance ${deviceWard.distanceKm.toFixed(
-                    2
-                  )} km.`
-                : "."
-            }`
+            )}, ${finalLongitude.toFixed(
+              5
+            )} captured from browser GPS. Municipal GIS mapping is not connected, so ward/jurisdiction remains pending.`
           : `${manualLocationText} mapped to ${mappedLocation.municipality}.`,
     },
     {
       agent: "Department Routing Agent",
       decision: `Assigned to ${department.name}`,
       confidence: 0.94,
-      detail: `${ISSUE_LABELS[issueType]} is handled by ${department.name}.`,
+      detail: `${issueLabel} is handled by ${department.name}.`,
     },
     {
       agent: "Duplicate Detection Agent",
@@ -390,14 +410,14 @@ export function processComplaint(
 
   return {
     id: makeId("CMP"),
-    title: `${ISSUE_LABELS[issueType]} - ${locationText}`,
+    title: `${issueLabel} - ${locationText}`,
     citizenName: input.citizenName.trim() || "Anonymous Citizen",
     citizenContact: input.citizenContact.trim() || "Not provided",
     description: input.description.trim(),
     imageHint: input.imageHint?.trim(),
     imageUrl: input.imageUrl?.trim(),
     issueType,
-    issueLabel: ISSUE_LABELS[issueType],
+    issueLabel,
     urgencySignals,
     locationText,
     ward: mappedLocation.ward,

@@ -10,20 +10,20 @@ export default function OfficerRolePage() {
   return (
     <AppFrame
       title="Field Officer Dashboard"
-      description="Field teams receive AI-generated work orders, safety instructions, closure proof requirements, and progress controls."
-    dataMode={civic.dataMode}
-  isLoading={civic.isLoading}
-  systemHealth={civic.systemHealth}
-  onRefresh={civic.refreshComplaints}
+      description="View assigned work orders and submit closure proof."
+      dataMode={civic.dataMode}
+      isLoading={civic.isLoading}
+      systemHealth={civic.systemHealth}
+      onRefresh={civic.refreshComplaints}
     >
       <FieldOfficerDashboard
-  complaints={civic.complaints}
-  selectedComplaint={civic.selectedComplaint}
-  onSelectComplaint={civic.setSelectedId}
-  onProgressComplaint={civic.progressComplaint}
-  onEscalateComplaint={civic.escalateComplaint}
-  onSubmitClosureProof={civic.submitOfficerClosureProof}
-/>
+        complaints={civic.complaints}
+        selectedComplaint={civic.selectedComplaint}
+        onSelectComplaint={civic.setSelectedId}
+        onProgressComplaint={civic.progressComplaint}
+        onEscalateComplaint={civic.escalateComplaint}
+        onSubmitClosureProof={civic.submitOfficerClosureProof}
+      />
     </AppFrame>
   );
 }

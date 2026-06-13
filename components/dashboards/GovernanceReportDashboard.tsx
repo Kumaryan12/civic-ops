@@ -9,12 +9,16 @@ import ReportBox from "@/components/shared/ReportBox";
 interface GovernanceReportDashboardProps {
   report: TransparencyReport;
   reportText: string;
+  isGeneratingReport?: boolean;
+  onGenerateReport?: () => void | Promise<void>;
   onReviewDashboard: () => void;
 }
 
 export default function GovernanceReportDashboard({
   report,
   reportText,
+  isGeneratingReport = false,
+  onGenerateReport,
   onReviewDashboard,
 }: GovernanceReportDashboardProps) {
   const [copied, setCopied] = useState(false);
@@ -34,12 +38,9 @@ export default function GovernanceReportDashboard({
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
         <div>
-          <span className="text-brand" style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>
-            Public Accountability
-          </span>
           <h2 style={{ margin: 0, fontSize: "24px" }}>Governance Transparency Report</h2>
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px", maxWidth: "600px", lineHeight: "1.5" }}>
-            This dashboard converts live civic operations data into public-safe accountability reports, department performance audits, and SLA compliance metrics.
+            Public-safe civic service summary with department performance and SLA compliance.
           </p>
         </div>
 
@@ -50,7 +51,12 @@ export default function GovernanceReportDashboard({
       </div>
 
       {/* Top Level Metrics */}
-      <div className="grid three">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "16px" }}>
+        <MetricCard
+          label="Total Complaints"
+          value={report.totalComplaints}
+          variant="neutral"
+        />
         <MetricCard 
           label="Resolved Cases" 
           value={report.resolvedComplaints} 
@@ -76,7 +82,7 @@ export default function GovernanceReportDashboard({
           
           {/* Department Performance */}
           <div className="card" style={{ padding: "20px" }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px" }}>Department Efficiency Audit</h3>
+            <h3 style={{ margin: "0 0 16px", fontSize: "16px" }}>Department performance</h3>
             
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               {report.departmentReports.length === 0 ? (
@@ -148,7 +154,7 @@ export default function GovernanceReportDashboard({
           <div className="card" style={{ padding: "20px" }}>
             <h3 style={{ margin: "0 0 16px", fontSize: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-              AI Governance Recommendations
+              Aggregate recommendations
             </h3>
             
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -196,23 +202,35 @@ export default function GovernanceReportDashboard({
                 </p>
               </div>
 
-              <button 
-                className={`btn ${copied ? "primary" : ""}`} 
-                onClick={handleCopy}
-                style={{ transition: "all 0.2s ease" }}
-              >
-                {copied ? (
-                  <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><polyline points="20 6 9 17 4 12"/></svg>
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    Copy to Clipboard
-                  </>
+              <div style={{ display: "flex", gap: "8px" }}>
+                {onGenerateReport && (
+                  <button
+                    className="btn secondary"
+                    onClick={onGenerateReport}
+                    disabled={isGeneratingReport}
+                  >
+                    {isGeneratingReport ? "Generating..." : "Generate report"}
+                  </button>
                 )}
-              </button>
+
+                <button 
+                  className={`btn ${copied ? "primary" : ""}`} 
+                  onClick={handleCopy}
+                  style={{ transition: "all 0.2s ease" }}
+                >
+                  {copied ? (
+                    <>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><polyline points="20 6 9 17 4 12"/></svg>
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      Copy to Clipboard
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Viewer Body */}

@@ -1,5 +1,5 @@
-import OfficerRolePage from "@/components/role-pages/OfficerRolePage";
+import OfficerSelectionPage from "@/components/role-pages/OfficerSelectionPage";
 
 export default function OfficerPage() {
-  return <OfficerRolePage />;
+  return <OfficerSelectionPage />;
 }

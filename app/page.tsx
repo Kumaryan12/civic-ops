@@ -1,5 +1,5 @@
-import OverviewPage from "@/components/role-pages/OverviewPage";
+import CitizenRolePage from "@/components/role-pages/CitizenRolePage";
 
 export default function Home() {
-  return <OverviewPage />;
+  return <CitizenRolePage />;
 }

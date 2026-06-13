@@ -19,7 +19,7 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "sector 14",
+      locationText: "",
       description:
         "Garbage has not been collected near Sector 14 market for 5 days. Bad smell is spreading and many families are affected.",
       imageHint: "Photo shows garbage dump near market road.",
@@ -32,7 +32,7 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "school",
+      locationText: "",
       description:
         "Open manhole on the main road near school. Vehicles are passing very close to it and children walk through this road.",
       imageHint: "Photo shows uncovered manhole on road.",

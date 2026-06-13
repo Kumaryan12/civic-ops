@@ -111,6 +111,8 @@ export default function CivicOpsApp() {
         <GovernanceReportDashboard
           report={civic.report}
           reportText={civic.reportText}
+          isGeneratingReport={civic.isGeneratingReport}
+          onGenerateReport={civic.generateGovernanceReport}
           onReviewDashboard={() => civic.setActiveView("admin")}
         />
       )}
