@@ -1,0 +1,646 @@
+import {
+  DEPARTMENTS,
+  ISSUE_LABELS,
+  SLA_HOURS,
+  WARD_LOCATIONS,
+} from "@/lib/data";
+import type {
+  AgentTraceItem,
+  Complaint,
+  ComplaintInput,
+  ComplaintStatus,
+  IssueType,
+  Priority,
+  SlaState,
+  TransparencyReport,
+  WardLocation,
+} from "@/types";
+
+export const STATUS_FLOW: ComplaintStatus[] = [
+  "Reported",
+  "Assigned",
+  "In Progress",
+  "Inspection Scheduled",
+  "Resolved",
+  "Citizen Verified",
+  "Closed",
+];
+
+const ISSUE_KEYWORDS: Array<{
+  issueType: IssueType;
+  keywords: string[];
+}> = [
+  {
+    issueType: "open_manhole",
+    keywords: ["open manhole", "manhole", "drain cover", "uncovered drain"],
+  },
+  {
+    issueType: "water_leakage",
+    keywords: ["water leakage", "leakage", "pipe burst", "water leak", "pipeline"],
+  },
+  {
+    issueType: "drainage_overflow",
+    keywords: ["drainage", "overflow", "sewage", "sewer", "flooded drain"],
+  },
+  {
+    issueType: "traffic_signal_fault",
+    keywords: ["traffic signal", "signal not working", "red light", "traffic light"],
+  },
+  {
+    issueType: "streetlight_fault",
+    keywords: ["streetlight", "street light", "lamp post", "dark road", "light not working"],
+  },
+  {
+    issueType: "road_pothole",
+    keywords: ["pothole", "road broken", "damaged road", "road damage", "crater"],
+  },
+  {
+    issueType: "illegal_dumping",
+    keywords: ["illegal dumping", "dumping", "construction waste", "debris"],
+  },
+  {
+    issueType: "solid_waste_management",
+    keywords: ["garbage", "waste", "trash", "not collected", "bad smell", "dustbin"],
+  },
+];
+
+const RISK_KEYWORDS = [
+  "school",
+  "hospital",
+  "accident",
+  "danger",
+  "unsafe",
+  "children",
+  "elderly",
+  "main road",
+  "traffic",
+  "bad smell",
+  "disease",
+  "mosquito",
+  "blocked",
+  "flood",
+  "night",
+];
+
+function includesAny(text: string, keywords: string[]) {
+  return keywords.some((keyword) => text.includes(keyword));
+}
+
+function makeId(prefix: string) {
+  const random = Math.random().toString(36).slice(2, 7).toUpperCase();
+  return `${prefix}-${Date.now().toString().slice(-5)}-${random}`;
+}
+
+function addHours(date: Date, hours: number) {
+  return new Date(date.getTime() + hours * 60 * 60 * 1000);
+}
+
+export function classifyIssue(description: string): IssueType {
+  const text = description.toLowerCase();
+
+  const match = ISSUE_KEYWORDS.find((item) => includesAny(text, item.keywords));
+
+  return match?.issueType ?? "other";
+}
+
+export function extractLocation(input: ComplaintInput): string {
+  const combined = `${input.locationText} ${input.description}`.toLowerCase();
+
+  const sectorMatch = combined.match(/sector\s*\d+/i);
+  if (sectorMatch) return sectorMatch[0];
+
+  const wardMatch = combined.match(/ward\s*\d+/i);
+  if (wardMatch) return wardMatch[0];
+
+  const nearMatch = combined.match(/near\s+([a-z0-9\s]{3,40})/i);
+  if (nearMatch) return nearMatch[1].trim();
+
+  if (input.locationText.trim().length > 0) {
+    return input.locationText.trim();
+  }
+
+  return "unspecified civic location";
+}
+
+export function mapLocationToWard(locationText: string): WardLocation {
+  const normalized = locationText.toLowerCase();
+
+  const directMatch = WARD_LOCATIONS.find((location) =>
+    normalized.includes(location.key)
+  );
+
+  if (directMatch) return directMatch;
+
+  const sectorMatch = normalized.match(/sector\s*(\d+)/i);
+  if (sectorMatch) {
+    const sectorNumber = sectorMatch[1];
+    const sectorLocation = WARD_LOCATIONS.find((location) =>
+      location.key.includes(`sector ${sectorNumber}`)
+    );
+
+    if (sectorLocation) return sectorLocation;
+  }
+
+  return {
+    key: "central civic area",
+    ward: "Ward Central",
+    municipality: "Central Municipality",
+    latitude: 28.4659,
+    longitude: 77.0387,
+  };
+}
+
+export function routeDepartment(issueType: IssueType) {
+  return (
+    DEPARTMENTS.find((department) => department.handles.includes(issueType)) ??
+    DEPARTMENTS[DEPARTMENTS.length - 1]
+  );
+}
+
+export function detectUrgencySignals(description: string): string[] {
+  const text = description.toLowerCase();
+  const signals: string[] = [];
+
+  if (includesAny(text, ["school", "children"])) signals.push("school zone risk");
+  if (includesAny(text, ["hospital"])) signals.push("hospital access risk");
+  if (includesAny(text, ["main road", "traffic", "vehicles"])) {
+    signals.push("traffic impact");
+  }
+  if (includesAny(text, ["bad smell", "disease", "mosquito"])) {
+    signals.push("public health risk");
+  }
+  if (includesAny(text, ["danger", "unsafe", "accident"])) {
+    signals.push("immediate safety hazard");
+  }
+  if (includesAny(text, ["5 days", "4 days", "week", "many days"])) {
+    signals.push("delay already observed");
+  }
+  if (signals.length === 0 && includesAny(text, RISK_KEYWORDS)) {
+    signals.push("civic risk signal detected");
+  }
+
+  return signals;
+}
+
+export function calculateSeverity(
+  issueType: IssueType,
+  description: string,
+  duplicateCount: number
+) {
+  const text = description.toLowerCase();
+
+  const baseScore: Record<IssueType, number> = {
+    open_manhole: 88,
+    traffic_signal_fault: 76,
+    drainage_overflow: 72,
+    water_leakage: 66,
+    road_pothole: 60,
+    illegal_dumping: 58,
+    solid_waste_management: 55,
+    streetlight_fault: 46,
+    other: 35,
+  };
+
+  let score = baseScore[issueType];
+
+  if (includesAny(text, ["school", "children"])) score += 8;
+  if (includesAny(text, ["hospital"])) score += 8;
+  if (includesAny(text, ["main road", "traffic", "vehicles"])) score += 8;
+  if (includesAny(text, ["bad smell", "disease", "mosquito"])) score += 8;
+  if (includesAny(text, ["danger", "unsafe", "accident"])) score += 10;
+  if (includesAny(text, ["5 days", "4 days", "week", "many days"])) score += 6;
+
+  if (duplicateCount >= 10) score += 12;
+  else if (duplicateCount >= 5) score += 8;
+  else if (duplicateCount >= 2) score += 4;
+
+  return Math.max(0, Math.min(100, score));
+}
+
+export function getPriority(score: number): Priority {
+  if (score >= 85) return "Critical";
+  if (score >= 70) return "High";
+  if (score >= 45) return "Medium";
+  return "Low";
+}
+
+export function getSlaHours(issueType: IssueType, priority: Priority) {
+  const base = SLA_HOURS[issueType];
+
+  if (priority === "Critical") return Math.min(base, 6);
+  if (priority === "High") return Math.min(base, 24);
+  if (priority === "Low") return Math.max(base, 72);
+
+  return base;
+}
+
+export function findDuplicates(
+  issueType: IssueType,
+  ward: string,
+  complaints: Complaint[]
+) {
+  return complaints.filter((complaint) => {
+    const activeStatus =
+      complaint.status !== "Closed" && complaint.status !== "Citizen Verified";
+
+    return (
+      activeStatus &&
+      complaint.issueType === issueType &&
+      complaint.ward === ward
+    );
+  });
+}
+
+export function processComplaint(
+  input: ComplaintInput,
+  existingComplaints: Complaint[]
+): Complaint {
+  const now = new Date();
+
+  const issueType = classifyIssue(input.description);
+  const locationText = extractLocation(input);
+  const mappedLocation = mapLocationToWard(locationText);
+  const duplicates = findDuplicates(
+    issueType,
+    mappedLocation.ward,
+    existingComplaints
+  );
+
+  const duplicateCount = duplicates.length;
+  const severityScore = calculateSeverity(
+    issueType,
+    input.description,
+    duplicateCount
+  );
+  const priority = getPriority(severityScore);
+  const department = routeDepartment(issueType);
+  const slaHours = getSlaHours(issueType, priority);
+  const slaDeadline = addHours(now, slaHours);
+  const urgencySignals = detectUrgencySignals(input.description);
+
+  const clusterId =
+    duplicates[0]?.clusterId ??
+    `CL-${mappedLocation.ward.replace(/\s+/g, "").toUpperCase()}-${issueType
+      .replace(/_/g, "-")
+      .toUpperCase()}`;
+
+  const trace: AgentTraceItem[] = [
+    {
+      agent: "Complaint Understanding Agent",
+      decision: `Detected ${ISSUE_LABELS[issueType]}`,
+      confidence: issueType === "other" ? 0.62 : 0.92,
+      detail:
+        issueType === "other"
+          ? "No strong civic keyword found, so the complaint is routed to the civic response cell."
+          : "Complaint text matched civic issue patterns and risk words.",
+    },
+    {
+      agent: "Location Intelligence Agent",
+      decision: `Mapped to ${mappedLocation.ward}`,
+      confidence: mappedLocation.ward === "Ward Central" ? 0.64 : 0.89,
+      detail: `${locationText} mapped to ${mappedLocation.municipality}.`,
+    },
+    {
+      agent: "Department Routing Agent",
+      decision: `Assigned to ${department.name}`,
+      confidence: 0.94,
+      detail: `${ISSUE_LABELS[issueType]} is handled by ${department.name}.`,
+    },
+    {
+      agent: "Duplicate Detection Agent",
+      decision:
+        duplicateCount > 0
+          ? `Found ${duplicateCount} similar active complaint(s)`
+          : "No duplicate active complaint found",
+      confidence: duplicateCount > 0 ? 0.86 : 0.78,
+      detail:
+        duplicateCount > 0
+          ? `Complaint merged into cluster ${clusterId}.`
+          : `New civic incident cluster created: ${clusterId}.`,
+    },
+    {
+      agent: "Priority & Severity Agent",
+      decision: `${priority} priority with severity score ${severityScore}/100`,
+      confidence: 0.9,
+      detail:
+        urgencySignals.length > 0
+          ? `Risk signals: ${urgencySignals.join(", ")}.`
+          : "No major risk signal detected beyond standard civic impact.",
+    },
+    {
+      agent: "SLA Management Agent",
+      decision: `${slaHours} hour SLA assigned`,
+      confidence: 0.96,
+      detail: `Deadline set to ${slaDeadline.toLocaleString()}.`,
+    },
+    {
+      agent: "Escalation Agent",
+      decision: "Monitoring enabled",
+      confidence: 0.88,
+      detail:
+        priority === "Critical"
+          ? "Critical issue will be escalated immediately if SLA risk appears."
+          : "Complaint will be escalated if SLA breach risk is detected.",
+    },
+  ];
+
+  return {
+    id: makeId("CMP"),
+    title: `${ISSUE_LABELS[issueType]} - ${locationText}`,
+    citizenName: input.citizenName.trim() || "Anonymous Citizen",
+    citizenContact: input.citizenContact.trim() || "Not provided",
+    description: input.description.trim(),
+    imageHint: input.imageHint?.trim(),
+    issueType,
+    issueLabel: ISSUE_LABELS[issueType],
+    urgencySignals,
+    locationText,
+    ward: mappedLocation.ward,
+    municipality: mappedLocation.municipality,
+    latitude: mappedLocation.latitude,
+    longitude: mappedLocation.longitude,
+    departmentId: department.id,
+    departmentName: department.name,
+    severityScore,
+    priority,
+    status: "Assigned",
+    slaHours,
+    slaDeadline: slaDeadline.toISOString(),
+    duplicateCount,
+    clusterId,
+    escalationLevel: 0,
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+    statusHistory: [
+      {
+        status: "Reported",
+        note: "Complaint submitted by citizen.",
+        by: "Citizen Portal",
+        at: now.toISOString(),
+      },
+      {
+        status: "Assigned",
+        note: `Auto-routed to ${department.name}.`,
+        by: "Master Orchestrator",
+        at: now.toISOString(),
+      },
+    ],
+    agentTrace: trace,
+  };
+}
+
+export function getSlaState(complaint: Complaint): SlaState {
+  if (
+    complaint.status === "Resolved" ||
+    complaint.status === "Citizen Verified" ||
+    complaint.status === "Closed"
+  ) {
+    return "completed";
+  }
+
+  const now = Date.now();
+  const deadline = new Date(complaint.slaDeadline).getTime();
+  const hoursLeft = (deadline - now) / (1000 * 60 * 60);
+
+  if (hoursLeft < 0) return "breached";
+  if (hoursLeft <= 6) return "at_risk";
+  return "safe";
+}
+
+export function getHoursUntilDeadline(complaint: Complaint) {
+  const now = Date.now();
+  const deadline = new Date(complaint.slaDeadline).getTime();
+  return Math.round((deadline - now) / (1000 * 60 * 60));
+}
+
+export function advanceComplaintStatus(complaint: Complaint): Complaint {
+  const currentIndex = STATUS_FLOW.indexOf(complaint.status);
+  const nextStatus =
+    STATUS_FLOW[Math.min(currentIndex + 1, STATUS_FLOW.length - 1)];
+
+  const now = new Date().toISOString();
+
+  return {
+    ...complaint,
+    status: nextStatus,
+    updatedAt: now,
+    statusHistory: [
+      ...complaint.statusHistory,
+      {
+        status: nextStatus,
+        note: `Status moved from ${complaint.status} to ${nextStatus}.`,
+        by: "Admin Officer",
+        at: now,
+      },
+    ],
+  };
+}
+
+export function escalateComplaint(complaint: Complaint): Complaint {
+  const department = routeDepartment(complaint.issueType);
+  const nextLevel = complaint.escalationLevel + 1;
+
+  let escalatedTo = department.supervisor;
+
+  if (nextLevel === 2) escalatedTo = department.escalationOfficer;
+  if (nextLevel >= 3) escalatedTo = "Municipal Commissioner Cell";
+
+  const now = new Date().toISOString();
+
+  return {
+    ...complaint,
+    escalationLevel: nextLevel,
+    escalatedTo,
+    updatedAt: now,
+    statusHistory: [
+      ...complaint.statusHistory,
+      {
+        status: complaint.status,
+        note: `Escalation level ${nextLevel} triggered to ${escalatedTo}.`,
+        by: "Escalation Agent",
+        at: now,
+      },
+    ],
+    agentTrace: [
+      ...complaint.agentTrace,
+      {
+        agent: "Escalation Agent",
+        decision: `Escalated to ${escalatedTo}`,
+        confidence: 0.93,
+        detail: `Escalation triggered because SLA state is ${getSlaState(
+          complaint
+        )}.`,
+      },
+    ],
+  };
+}
+
+function average(numbers: number[]) {
+  if (numbers.length === 0) return 0;
+  return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
+}
+
+function groupCount<T extends string>(items: T[]) {
+  return items.reduce<Record<string, number>>((acc, item) => {
+    acc[item] = (acc[item] ?? 0) + 1;
+    return acc;
+  }, {});
+}
+
+export function buildTransparencyReport(
+  complaints: Complaint[]
+): TransparencyReport {
+  const total = complaints.length;
+
+  const resolved = complaints.filter((complaint) =>
+    ["Resolved", "Citizen Verified", "Closed"].includes(complaint.status)
+  ).length;
+
+  const pending = total - resolved;
+
+  const critical = complaints.filter(
+    (complaint) => complaint.priority === "Critical"
+  ).length;
+
+  const escalated = complaints.filter(
+    (complaint) => complaint.escalationLevel > 0
+  ).length;
+
+  const breached = complaints.filter(
+    (complaint) => getSlaState(complaint) === "breached"
+  ).length;
+
+  const completedDurations = complaints
+    .filter((complaint) =>
+      ["Resolved", "Citizen Verified", "Closed"].includes(complaint.status)
+    )
+    .map((complaint) => {
+      const start = new Date(complaint.createdAt).getTime();
+      const end = new Date(complaint.updatedAt).getTime();
+      return Math.max(1, (end - start) / (1000 * 60 * 60));
+    });
+
+  const issueCounts = groupCount(complaints.map((complaint) => complaint.issueType));
+
+  const topIssues = Object.entries(issueCounts)
+    .map(([issueType, count]) => ({
+      label: ISSUE_LABELS[issueType as IssueType],
+      count,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+
+  const wardNames = Array.from(new Set(complaints.map((complaint) => complaint.ward)));
+
+  const wardReports = wardNames
+    .map((ward) => {
+      const wardComplaints = complaints.filter(
+        (complaint) => complaint.ward === ward
+      );
+
+      return {
+        ward,
+        total: wardComplaints.length,
+        critical: wardComplaints.filter(
+          (complaint) => complaint.priority === "Critical"
+        ).length,
+        pending: wardComplaints.filter(
+          (complaint) =>
+            !["Resolved", "Citizen Verified", "Closed"].includes(
+              complaint.status
+            )
+        ).length,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
+  const departmentNames = Array.from(
+    new Set(complaints.map((complaint) => complaint.departmentName))
+  );
+
+  const departmentReports = departmentNames
+    .map((department) => {
+      const departmentComplaints = complaints.filter(
+        (complaint) => complaint.departmentName === department
+      );
+
+      const departmentResolved = departmentComplaints.filter((complaint) =>
+        ["Resolved", "Citizen Verified", "Closed"].includes(complaint.status)
+      ).length;
+
+      const departmentBreached = departmentComplaints.filter(
+        (complaint) => getSlaState(complaint) === "breached"
+      ).length;
+
+      const totalDepartmentComplaints = departmentComplaints.length;
+
+      const efficiencyScore =
+        totalDepartmentComplaints === 0
+          ? 100
+          : Math.max(
+              0,
+              Math.round(
+                ((departmentResolved * 1.2 - departmentBreached * 0.6) /
+                  totalDepartmentComplaints) *
+                  100
+              )
+            );
+
+      return {
+        department,
+        total: totalDepartmentComplaints,
+        resolved: departmentResolved,
+        pending: totalDepartmentComplaints - departmentResolved,
+        slaBreached: departmentBreached,
+        efficiencyScore,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
+  const recommendations: string[] = [];
+
+  if (breached > 0) {
+    recommendations.push(
+      "Prioritize SLA-breached complaints and trigger supervisor-level review."
+    );
+  }
+
+  if (critical > 0) {
+    recommendations.push(
+      "Deploy emergency field teams for critical public safety complaints."
+    );
+  }
+
+  if (topIssues[0]) {
+    recommendations.push(
+      `Create a focused action plan for ${topIssues[0].label}, currently the highest complaint category.`
+    );
+  }
+
+  if (wardReports[0]) {
+    recommendations.push(
+      `Increase monitoring in ${wardReports[0].ward}, the current civic hotspot.`
+    );
+  }
+
+  if (recommendations.length === 0) {
+    recommendations.push("Maintain current civic response performance.");
+  }
+
+  return {
+    generatedAt: new Date().toISOString(),
+    totalComplaints: total,
+    resolvedComplaints: resolved,
+    pendingComplaints: pending,
+    criticalComplaints: critical,
+    escalatedComplaints: escalated,
+    slaBreachedComplaints: breached,
+    slaComplianceRate:
+      total === 0 ? 100 : Math.round(((total - breached) / total) * 100),
+    averageResolutionHours: Math.round(average(completedDurations)),
+    topIssues,
+    wardReports,
+    departmentReports,
+    recommendations,
+  };
+}
