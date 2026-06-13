@@ -45,7 +45,9 @@ export default function CivicOpsApp() {
           complaints={civic.complaints}
           selectedComplaint={civic.selectedComplaint}
           lastCreatedId={civic.lastCreatedId}
-          onSubmitComplaint={civic.submitComplaint}
+          onSubmitComplaint={async () => {
+  await civic.submitComplaint();
+}}
           onSelectComplaint={civic.setSelectedId}
           onVerifyComplaint={() =>
             civic.selectedComplaint &&

@@ -36,6 +36,7 @@ const initialForm: ComplaintInput = {
   locationText: "Sector 14",
   imageHint: "",
   imageUrl: "",
+  locationSource: "manual",
 };
 
 type ComplaintsApiResponse = {

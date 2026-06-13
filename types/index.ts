@@ -29,6 +29,11 @@ export interface ComplaintInput {
   locationText: string;
   imageHint?: string;
   imageUrl?: string;
+  latitude?: number;
+longitude?: number;
+locationAccuracy?: number;
+locationSource?: "manual" | "device";
+  
 }
 
 export interface AgentTraceItem {
@@ -55,8 +60,8 @@ export interface Complaint {
   imageHint?: string;
   imageUrl?: string;
   closureNote?: string;
-closureImageUrl?: string;
-resolvedAt?: string;
+  closureImageUrl?: string;
+  resolvedAt?: string;
 
   issueType: IssueType;
   issueLabel: string;
@@ -67,6 +72,8 @@ resolvedAt?: string;
   municipality: string;
   latitude: number;
   longitude: number;
+  locationSource?: "manual" | "device";
+  locationAccuracy?: number;
 
   departmentId: string;
   departmentName: string;

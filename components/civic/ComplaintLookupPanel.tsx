@@ -1,3 +1,4 @@
+// components/civic/ComplaintLookupPanel.tsx (or matching path)
 "use client";
 
 import { useMemo, useState } from "react";
@@ -51,63 +52,105 @@ export default function ComplaintLookupPanel({
   }, [complaints, query]);
 
   return (
-    <div className="lookup-panel">
-      <div className="lookup-header">
-        <div>
-          <span className="system-label">Track Complaint</span>
-          <h3>Citizen status lookup</h3>
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px", height: "100%" }}>
+      {/* Search Header Area */}
+      <div className="card" style={{ padding: "20px" }}>
+        <h3 style={{ margin: "0 0 16px", fontSize: "18px" }}>Track Status</h3>
+        
+        <div style={{ position: "relative" }}>
+          <svg 
+            width="18" 
+            height="18" 
+            viewBox="0 0 24 24" 
+            fill="none" 
+            stroke="var(--muted)" 
+            strokeWidth="2" 
+            strokeLinecap="round" 
+            strokeLinejoin="round"
+            style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)" }}
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            className="input"
+            value={query}
+            placeholder="Enter Complaint ID, phone number, or ward..."
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            style={{ paddingLeft: "42px", fontSize: "14px" }}
+          />
         </div>
 
-        <p>
-          Citizens can search using complaint ID, location, issue type, ward, or
-          contact number.
-        </p>
-      </div>
-
-      <div className="lookup-search">
-        <input
-          className="input"
-          value={query}
-          placeholder="Search CMP ID, ward, issue, location, or phone"
-          onChange={(event) => setQuery(event.currentTarget.value)}
-        />
-      </div>
-
-      <div className="lookup-results">
-        {results.length === 0 ? (
-          <div className="empty-state">
-            <strong>No matching complaint found</strong>
-            <p>
-              Try searching by complaint ID, location, ward, issue type, or
-              contact number.
-            </p>
-          </div>
-        ) : (
-          results.map((complaint) => (
-            <button
-              className={`lookup-result ${
-                selectedComplaint?.id === complaint.id ? "active" : ""
-              }`}
-              key={complaint.id}
-              type="button"
-              onClick={() => onSelectComplaint(complaint.id)}
+        {/* Results List */}
+        <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "8px" }}>
+          {results.length === 0 ? (
+            <div 
+              style={{ 
+                border: "1px dashed var(--border-focus)", 
+                borderRadius: "var(--radius-sm)", 
+                padding: "32px 16px", 
+                textAlign: "center" 
+              }}
             >
-              <div>
-                <strong>{complaint.issueLabel}</strong>
-                <span>
-                  {complaint.id} · {complaint.ward} · {complaint.status}
-                </span>
-              </div>
+              <strong style={{ fontSize: "13px", color: "var(--text)" }}>No matching records</strong>
+              <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "12px" }}>
+                Double check the reference ID or contact details.
+              </p>
+            </div>
+          ) : (
+            results.map((complaint) => {
+              const isActive = selectedComplaint?.id === complaint.id;
+              
+              // Clean up the status display ("IN_PROGRESS" -> "In Progress")
+              const displayStatus = complaint.status
+                .replace(/_/g, " ")
+                .toLowerCase()
+                .replace(/\b\w/g, (char) => char.toUpperCase());
 
-              <span className={`badge ${complaint.priority.toLowerCase()}`}>
-                {complaint.priority}
-              </span>
-            </button>
-          ))
-        )}
+              return (
+                <button
+                  key={complaint.id}
+                  type="button"
+                  onClick={() => onSelectComplaint(complaint.id)}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "12px 16px",
+                    background: isActive ? "var(--card-hover)" : "var(--bg-soft)",
+                    border: `1px solid ${isActive ? "var(--brand)" : "var(--border)"}`,
+                    borderRadius: "var(--radius-sm)",
+                    textAlign: "left",
+                    transition: "all 0.15s ease",
+                    cursor: "pointer"
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                    <strong style={{ fontSize: "14px", color: isActive ? "var(--brand)" : "var(--text)" }}>
+                      {complaint.issueLabel}
+                    </strong>
+                    <span className="text-muted" style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span style={{ fontFamily: "monospace", letterSpacing: "0.02em" }}>{complaint.id}</span>
+                      <span>&bull;</span>
+                      <span>{complaint.ward}</span>
+                      <span>&bull;</span>
+                      <span style={{ color: "var(--text)", fontWeight: 500 }}>{displayStatus}</span>
+                    </span>
+                  </div>
+
+                  <span className={`badge ${complaint.priority.toLowerCase()}`} style={{ flexShrink: 0 }}>
+                    {complaint.priority}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
       </div>
 
-      <div className="lookup-tracking-card">
+      {/* Selected Tracking View */}
+      <div style={{ flexGrow: 1 }}>
         <CitizenTrackingPanel
           complaint={selectedComplaint}
           onVerify={onVerify}

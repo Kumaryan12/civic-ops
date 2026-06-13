@@ -15,7 +15,7 @@ import type {
   TransparencyReport,
   WardLocation,
 } from "@/types";
-
+import { findNearestWard } from "@/lib/utils/location";
 export const STATUS_FLOW: ComplaintStatus[] = [
   "Reported",
   "Assigned",
@@ -258,8 +258,34 @@ export function processComplaint(
   const now = new Date();
 
   const issueType = classifyIssue(input.description);
-  const locationText = extractLocation(input);
-  const mappedLocation = mapLocationToWard(locationText);
+  const manualLocationText = extractLocation(input);
+
+  const hasDeviceLocation =
+    typeof input.latitude === "number" && typeof input.longitude === "number";
+
+  const deviceWard = hasDeviceLocation
+    ? findNearestWard(input.latitude as number, input.longitude as number)
+    : null;
+
+  const mappedLocation = deviceWard ?? mapLocationToWard(manualLocationText);
+
+  const locationText =
+    hasDeviceLocation && deviceWard
+      ? `${deviceWard.key} · GPS detected`
+      : manualLocationText;
+
+  const finalLatitude = hasDeviceLocation
+    ? (input.latitude as number)
+    : mappedLocation.latitude;
+
+  const finalLongitude = hasDeviceLocation
+    ? (input.longitude as number)
+    : mappedLocation.longitude;
+
+  const locationSource: "manual" | "device" = hasDeviceLocation
+    ? "device"
+    : "manual";
+
   const duplicates = findDuplicates(
     issueType,
     mappedLocation.ward,
@@ -267,11 +293,13 @@ export function processComplaint(
   );
 
   const duplicateCount = duplicates.length;
+
   const severityScore = calculateSeverity(
     issueType,
     input.description,
     duplicateCount
   );
+
   const priority = getPriority(severityScore);
   const department = routeDepartment(issueType);
   const slaHours = getSlaHours(issueType, priority);
@@ -296,9 +324,25 @@ export function processComplaint(
     },
     {
       agent: "Location Intelligence Agent",
-      decision: `Mapped to ${mappedLocation.ward}`,
-      confidence: mappedLocation.ward === "Ward Central" ? 0.64 : 0.89,
-      detail: `${locationText} mapped to ${mappedLocation.municipality}.`,
+      decision:
+        locationSource === "device"
+          ? `Mapped device GPS coordinates to ${mappedLocation.ward}`
+          : `Mapped manual location to ${mappedLocation.ward}`,
+      confidence: locationSource === "device" ? 0.92 : 0.82,
+      detail:
+        locationSource === "device"
+          ? `Device coordinates ${finalLatitude.toFixed(
+              5
+            )}, ${finalLongitude.toFixed(5)} mapped to ${
+              mappedLocation.municipality
+            }${
+              deviceWard && "distanceKm" in deviceWard
+                ? `, nearest ward distance ${deviceWard.distanceKm.toFixed(
+                    2
+                  )} km.`
+                : "."
+            }`
+          : `${manualLocationText} mapped to ${mappedLocation.municipality}.`,
     },
     {
       agent: "Department Routing Agent",
@@ -358,8 +402,10 @@ export function processComplaint(
     locationText,
     ward: mappedLocation.ward,
     municipality: mappedLocation.municipality,
-    latitude: mappedLocation.latitude,
-    longitude: mappedLocation.longitude,
+    latitude: finalLatitude,
+    longitude: finalLongitude,
+    locationSource,
+    locationAccuracy: input.locationAccuracy,
     departmentId: department.id,
     departmentName: department.name,
     severityScore,

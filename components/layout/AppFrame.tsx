@@ -1,3 +1,4 @@
+// components/layout/AppFrame.tsx
 "use client";
 
 import Link from "next/link";
@@ -8,7 +9,7 @@ import SystemModeBadge from "@/components/shared/SystemModeBadge";
 
 interface AppFrameProps {
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   dataMode?: "local" | "supabase";
   isLoading?: boolean;
@@ -18,16 +19,17 @@ interface AppFrameProps {
 
 const NAV_ITEMS = [
   { label: "Overview", href: "/" },
-  { label: "Citizen", href: "/citizen" },
-  { label: "Admin", href: "/admin" },
-  { label: "Officer", href: "/officer" },
+  { label: "Citizen Portal", href: "/citizen" },
+  { label: "Admin Control", href: "/admin" },
+  { label: "Field Officer", href: "/officer" },
   { label: "Supervisor", href: "/supervisor" },
   { label: "Intelligence", href: "/intelligence" },
-  { label: "Reports", href: "/governance" },
+  { label: "Governance", href: "/governance" },
 ];
 
 export default function AppFrame({
   title,
+  description, // Destructured but optional, handled via clean typography if needed
   children,
   dataMode = "local",
   isLoading = false,
@@ -37,26 +39,26 @@ export default function AppFrame({
   const pathname = usePathname();
 
   return (
-    <main className="ops-frame">
+    <div className="ops-frame">
       <aside className="ops-sidebar">
         <Link className="ops-brand" href="/">
           <span>CO</span>
           <div>
             <strong>CivicOps AI</strong>
-            <small>City Operations</small>
+            <small>Command Center</small>
           </div>
         </Link>
 
-        <nav className="ops-nav" aria-label="CivicOps navigation">
+        <nav className="ops-nav" aria-label="CivicOps Main Navigation">
           {NAV_ITEMS.map((item) => {
-            const active =
+            const isActive =
               item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`ops-nav-link ${active ? "active" : ""}`}
+                className={`ops-nav-link ${isActive ? "active" : ""}`}
               >
                 {item.label}
               </Link>
@@ -65,10 +67,11 @@ export default function AppFrame({
         </nav>
       </aside>
 
-      <section className="ops-main">
+      <main className="ops-main">
         <header className="ops-topbar">
-          <div>
+          <div className="ops-topbar-title">
             <h1>{title}</h1>
+            {description && <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "13px" }}>{description}</p>}
           </div>
 
           <div className="ops-topbar-actions">
@@ -83,15 +86,22 @@ export default function AppFrame({
                 className="btn secondary refresh-btn"
                 onClick={() => void onRefresh()}
                 type="button"
+                aria-label="Refresh Dashboard Data"
               >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
                 Refresh
               </button>
             )}
           </div>
         </header>
 
-        {children}
-      </section>
-    </main>
+        <section className="ops-content">
+          {children}
+        </section>
+      </main>
+    </div>
   );
 }

@@ -53,13 +53,20 @@ export async function POST(request: Request) {
       existingComplaints = body.existingComplaints;
     }
 
-    const complaintInput: ComplaintInput = {
+   const complaintInput: ComplaintInput = {
   citizenName: body.citizenName ?? "",
   citizenContact: body.citizenContact ?? "",
   description: body.description,
   locationText: body.locationText,
   imageHint: body.imageHint ?? "",
   imageUrl: body.imageUrl ?? "",
+  latitude: typeof body.latitude === "number" ? body.latitude : undefined,
+  longitude: typeof body.longitude === "number" ? body.longitude : undefined,
+  locationAccuracy:
+    typeof body.locationAccuracy === "number"
+      ? body.locationAccuracy
+      : undefined,
+  locationSource: body.locationSource === "device" ? "device" : "manual",
 };
 const deterministicComplaint = processComplaint(
   complaintInput,
