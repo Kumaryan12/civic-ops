@@ -28,6 +28,7 @@ export interface ComplaintInput {
   description: string;
   locationText: string;
   imageHint?: string;
+  imageUrl?: string;
 }
 
 export interface AgentTraceItem {
@@ -52,6 +53,10 @@ export interface Complaint {
   citizenContact: string;
   description: string;
   imageHint?: string;
+  imageUrl?: string;
+  closureNote?: string;
+closureImageUrl?: string;
+resolvedAt?: string;
 
   issueType: IssueType;
   issueLabel: string;
@@ -71,6 +76,7 @@ export interface Complaint {
 
   status: ComplaintStatus;
   slaHours: number;
+  verificationStatus?: "pending" | "verified" | "reopened";
   slaDeadline: string;
 
   duplicateCount: number;
@@ -135,4 +141,22 @@ export interface TransparencyReport {
   wardReports: WardReport[];
   departmentReports: DepartmentReport[];
   recommendations: string[];
+}
+
+export type DashboardView =
+  | "overview"
+  | "citizen"
+  | "admin"
+  | "officer"
+  | "supervisor"
+  | "intelligence"
+  | "governance";
+
+
+export interface SystemHealth {
+  supabaseConfigured: boolean;
+  llmConfigured: boolean;
+  llmProvider: "openai" | "anthropic" | "none";
+  databaseMode: "supabase-ready" | "local-fallback";
+  checkedAt: string;
 }

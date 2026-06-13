@@ -1,5 +1,5 @@
-import CivicOpsApp from "@/components/CivicOpsApp";
+import OverviewPage from "@/components/role-pages/OverviewPage";
 
 export default function Home() {
-  return <CivicOpsApp />;
+  return <OverviewPage />;
 }

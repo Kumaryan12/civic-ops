@@ -351,6 +351,7 @@ export function processComplaint(
     citizenContact: input.citizenContact.trim() || "Not provided",
     description: input.description.trim(),
     imageHint: input.imageHint?.trim(),
+    imageUrl: input.imageUrl?.trim(),
     issueType,
     issueLabel: ISSUE_LABELS[issueType],
     urgencySignals,
@@ -642,5 +643,105 @@ export function buildTransparencyReport(
     wardReports,
     departmentReports,
     recommendations,
+  };
+}
+
+export function verifyResolutionByCitizen(complaint: Complaint): Complaint {
+  const now = new Date().toISOString();
+
+  return {
+    ...complaint,
+    status: "Citizen Verified",
+    verificationStatus: "verified",
+    updatedAt: now,
+    statusHistory: [
+      ...complaint.statusHistory,
+      {
+        status: "Citizen Verified",
+        note: "Citizen confirmed that the civic issue has been resolved.",
+        by: "Resolution Verification Agent",
+        at: now,
+      },
+    ],
+    agentTrace: [
+      ...complaint.agentTrace,
+      {
+        agent: "Resolution Verification Agent",
+        decision: "Resolution verified by citizen",
+        confidence: 0.95,
+        detail:
+          "Citizen feedback confirms that the reported civic issue has been fixed.",
+      },
+    ],
+  };
+}
+
+export function rejectResolutionByCitizen(complaint: Complaint): Complaint {
+  const now = new Date().toISOString();
+  const escalatedComplaint = escalateComplaint(complaint);
+
+  return {
+    ...escalatedComplaint,
+    status: "In Progress",
+    verificationStatus: "reopened",
+    updatedAt: now,
+    statusHistory: [
+      ...escalatedComplaint.statusHistory,
+      {
+        status: "In Progress",
+        note:
+          "Citizen reported that the issue is not actually resolved. Complaint reopened for field review.",
+        by: "Resolution Verification Agent",
+        at: now,
+      },
+    ],
+    agentTrace: [
+      ...escalatedComplaint.agentTrace,
+      {
+        agent: "Resolution Verification Agent",
+        decision: "Resolution rejected and complaint reopened",
+        confidence: 0.92,
+        detail:
+          "Citizen feedback indicates that the closure proof was insufficient or the issue still persists.",
+      },
+    ],
+  };
+}
+
+export function addOfficerClosureProof(
+  complaint: Complaint,
+  closureNote: string,
+  closureImageUrl?: string
+): Complaint {
+  const now = new Date().toISOString();
+
+  return {
+    ...complaint,
+    status: "Resolved",
+    closureNote: closureNote.trim(),
+    closureImageUrl: closureImageUrl?.trim(),
+    resolvedAt: now,
+    updatedAt: now,
+    statusHistory: [
+      ...complaint.statusHistory,
+      {
+        status: "Resolved",
+        note:
+          closureNote.trim() ||
+          "Officer marked the civic issue as resolved with closure proof.",
+        by: "Field Officer",
+        at: now,
+      },
+    ],
+    agentTrace: [
+      ...complaint.agentTrace,
+      {
+        agent: "Resolution Verification Agent",
+        decision: "Officer closure proof submitted",
+        confidence: 0.9,
+        detail:
+          "The field officer submitted closure proof. Citizen verification is now required before final closure.",
+      },
+    ],
   };
 }
