@@ -19,10 +19,13 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "",
+      locationText: "T. Nagar market",
       description:
-        "Garbage has not been collected near Sector 14 market for 5 days. Bad smell is spreading and many families are affected.",
+        "Garbage has not been collected near T. Nagar market for 5 days. Bad smell is spreading and many families are affected.",
       imageHint: "Photo shows garbage dump near market road.",
+      latitude: 13.0418,
+      longitude: 80.2341,
+      locationSource: "manual",
     },
   },
   {
@@ -32,10 +35,13 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "",
+      locationText: "Adyar main road near school",
       description:
         "Open manhole on the main road near school. Vehicles are passing very close to it and children walk through this road.",
       imageHint: "Photo shows uncovered manhole on road.",
+      latitude: 13.0067,
+      longitude: 80.2578,
+      locationSource: "manual",
     },
   },
   {
@@ -45,10 +51,13 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "sector 9",
+      locationText: "Mylapore temple",
       description:
-        "Streetlight not working near Sector 9 temple. The area becomes dark after evening and people feel unsafe at night.",
+        "Streetlight not working near Mylapore temple. The area becomes dark after evening and people feel unsafe at night.",
       imageHint: "Photo shows dark street with non-working lamp post.",
+      latitude: 13.0339,
+      longitude: 80.2697,
+      locationSource: "manual",
     },
   },
   {
@@ -58,10 +67,13 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "main road",
+      locationText: "Adyar main road",
       description:
         "Water leakage on the main road. Water is flowing continuously and the road is becoming slippery for vehicles.",
       imageHint: "Photo shows water leaking from underground pipeline.",
+      latitude: 13.0067,
+      longitude: 80.2578,
+      locationSource: "manual",
     },
   },
   {
@@ -71,10 +83,13 @@ const DEMO_SCENARIOS: Array<{
     form: {
       citizenName: "Demo Citizen",
       citizenContact: "9999999999",
-      locationText: "market",
+      locationText: "Velachery market",
       description:
         "Drainage overflow near the market after rain. Dirty water is coming onto the road and mosquitoes are increasing.",
       imageHint: "Photo shows overflowing drain near shops.",
+      latitude: 12.9815,
+      longitude: 80.218,
+      locationSource: "manual",
     },
   },
 ];

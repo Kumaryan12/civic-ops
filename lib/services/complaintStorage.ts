@@ -10,22 +10,24 @@ function toNumber(value: unknown, fallback = 0) {
   return fallback;
 }
 
-function isMissingLocationColumnError(error: { message?: string } | null) {
+function isMissingOptionalColumnError(error: { message?: string } | null) {
   const message = error?.message ?? "";
 
   return (
     message.includes("location_source") ||
-    message.includes("location_accuracy")
+    message.includes("location_accuracy") ||
+    message.includes("notification_audit")
   );
 }
 
-function withoutOptionalLocationColumns<T extends Record<string, unknown>>(
+function withoutOptionalColumns<T extends Record<string, unknown>>(
   payload: T
 ) {
   const next = { ...payload };
 
   delete next.location_source;
   delete next.location_accuracy;
+  delete next.notification_audit;
 
   return next;
 }
@@ -41,6 +43,7 @@ type ComplaintRow = {
   image_hint: string | null;
   image_analysis: Complaint["imageAnalysis"] | null;
   work_order: Complaint["workOrder"] | null;
+  notification_audit: Complaint["notificationAudit"] | null;
   closure_note: string | null;
   closure_image_url: string | null;
   resolved_at: string | null;
@@ -100,6 +103,7 @@ function rowToComplaint(
     imageUrl: row.image_url ?? undefined,
     imageAnalysis: row.image_analysis ?? undefined,
     workOrder: row.work_order ?? undefined,
+    notificationAudit: row.notification_audit ?? [],
     closureNote: row.closure_note ?? undefined,
     closureImageUrl: row.closure_image_url ?? undefined,
     resolvedAt: row.resolved_at ?? undefined,
@@ -220,6 +224,7 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
       image_hint: complaint.imageHint ?? null,
       image_analysis: complaint.imageAnalysis ?? null,
       work_order: complaint.workOrder ?? null,
+      notification_audit: complaint.notificationAudit ?? [],
       closure_note: complaint.closureNote ?? null,
       closure_image_url: complaint.closureImageUrl ?? null,
       resolved_at: complaint.resolvedAt ?? null,
@@ -254,10 +259,10 @@ export async function saveComplaintToSupabase(complaint: Complaint) {
     .select("id")
     .single();
 
-  if (isMissingLocationColumnError(complaintError)) {
+  if (isMissingOptionalColumnError(complaintError)) {
     const retry = await supabase
       .from("complaints")
-      .insert(withoutOptionalLocationColumns(insertPayload))
+      .insert(withoutOptionalColumns(insertPayload))
       .select("id")
       .single();
 
@@ -343,6 +348,7 @@ export async function updateComplaintInSupabase(complaint: Complaint) {
       image_hint: complaint.imageHint ?? null,
       image_analysis: complaint.imageAnalysis ?? null,
       work_order: complaint.workOrder ?? null,
+      notification_audit: complaint.notificationAudit ?? [],
       closure_note: complaint.closureNote ?? null,
       closure_image_url: complaint.closureImageUrl ?? null,
       resolved_at: complaint.resolvedAt ?? null,
@@ -375,10 +381,10 @@ export async function updateComplaintInSupabase(complaint: Complaint) {
     .update(updatePayload)
     .eq("id", databaseComplaintId);
 
-  if (isMissingLocationColumnError(updateError)) {
+  if (isMissingOptionalColumnError(updateError)) {
     const retry = await supabase
       .from("complaints")
-      .update(withoutOptionalLocationColumns(updatePayload))
+      .update(withoutOptionalColumns(updatePayload))
       .eq("id", databaseComplaintId);
 
     updateError = retry.error;

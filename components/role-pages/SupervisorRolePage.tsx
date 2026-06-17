@@ -14,6 +14,7 @@ export default function SupervisorRolePage() {
       dataMode={civic.dataMode}
       isLoading={civic.isLoading}
       systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
       onRefresh={civic.refreshComplaints}
     >
       <SupervisorDashboard

@@ -14,6 +14,7 @@ interface AppFrameProps {
   dataMode?: "local" | "supabase";
   isLoading?: boolean;
   systemHealth?: SystemHealth | null;
+  systemError?: string | null;
   onRefresh?: () => void | Promise<void>;
 }
 
@@ -33,6 +34,7 @@ export default function AppFrame({
   dataMode = "local",
   isLoading = false,
   systemHealth = null,
+  systemError = null,
   onRefresh,
 }: AppFrameProps) {
   const pathname = usePathname();
@@ -82,6 +84,7 @@ export default function AppFrame({
               dataMode={dataMode}
               isLoading={isLoading}
               systemHealth={systemHealth}
+              systemError={systemError}
             />
 
             {onRefresh && (

@@ -2,18 +2,30 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ReactNode } from "react";
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Crosshair,
+  Layers3,
+  MapPinned,
+  Radar,
+  Route,
+  Satellite,
+} from "lucide-react";
+
 import type { Complaint, TransparencyReport } from "@/types";
 import type { PredictedRisk } from "@/lib/predictiveAgents";
 import ClusterIntelligencePanel from "@/components/civic/ClusterIntelligencePanel";
-import MetricCard from "@/components/shared/MetricCard";
 import { getSlaBadge } from "@/lib/utils/dashboardUtils";
+import { formatDate, toneClass } from "@/lib/utils/formatters";
 
-// Dynamically import the real map to prevent Next.js SSR window errors
 const RealCityMap = dynamic(() => import("@/components/civic/RealCityMap"), {
   ssr: false,
   loading: () => (
-    <div style={{ height: "100%", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-soft)" }}>
-      <span className="text-muted" style={{ fontSize: "12px" }}>Loading city map...</span>
+    <div className="intelligence-map-loading">
+      <span>Loading city map...</span>
     </div>
   ),
 });
@@ -27,6 +39,76 @@ interface CityIntelligenceDashboardProps {
   onSelectComplaint: (id: string) => void;
 }
 
+type Tone = "neutral" | "brand" | "success" | "warning" | "critical";
+
+function isOpenComplaint(complaint: Complaint) {
+  return !["Resolved", "Citizen Verified", "Closed"].includes(complaint.status);
+}
+
+function toneForPriority(priority: Complaint["priority"]): Tone {
+  if (priority === "Critical") return "critical";
+  if (priority === "High") return "warning";
+  if (priority === "Medium") return "brand";
+  return "neutral";
+}
+
+function coordinateLabel(complaint: Complaint) {
+  return `${complaint.latitude.toFixed(5)}, ${complaint.longitude.toFixed(5)}`;
+}
+
+function buildCoordinateHotspots(complaints: Complaint[]) {
+  const grouped = complaints.reduce<Record<string, Complaint[]>>((acc, complaint) => {
+    const key = `${complaint.latitude.toFixed(3)},${complaint.longitude.toFixed(3)}`;
+    acc[key] = acc[key] ?? [];
+    acc[key].push(complaint);
+    return acc;
+  }, {});
+
+  return Object.entries(grouped)
+    .map(([key, group]) => {
+      const highest = [...group].sort(
+        (a, b) => b.severityScore - a.severityScore
+      )[0];
+
+      return {
+        key,
+        label: coordinateLabel(highest),
+        ward: highest.ward,
+        locationText: highest.locationText,
+        count: group.length,
+        openCount: group.filter(isOpenComplaint).length,
+        severity: highest.severityScore,
+        representativeId: highest.id,
+        issueLabel: highest.issueLabel,
+      };
+    })
+    .sort((a, b) => b.openCount - a.openCount || b.severity - a.severity)
+    .slice(0, 4);
+}
+
+function InsightCard({
+  icon,
+  label,
+  value,
+  helper,
+  tone = "neutral",
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string | number;
+  helper: string;
+  tone?: Tone;
+}) {
+  return (
+    <div className={`intelligence-insight ${tone}`}>
+      <div className="intelligence-insight-icon">{icon}</div>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <p>{helper}</p>
+    </div>
+  );
+}
+
 export default function CityIntelligenceDashboard({
   complaints,
   report,
@@ -35,158 +117,304 @@ export default function CityIntelligenceDashboard({
   predictedRisks,
   onSelectComplaint,
 }: CityIntelligenceDashboardProps) {
+  const [selectedSpotId, setSelectedSpotId] = useState<string | null>(
+    complaints[0]?.id ?? null
+  );
+
+  const activeComplaints = useMemo(
+    () => complaints.filter(isOpenComplaint),
+    [complaints]
+  );
+  const selectedSpot =
+    complaints.find((complaint) => complaint.id === selectedSpotId) ??
+    complaints[0] ??
+    null;
+
+  const topWard = report.wardReports[0];
+  const topIssue = report.topIssues[0];
+  const coordinateHotspots = useMemo(
+    () => buildCoordinateHotspots(complaints),
+    [complaints]
+  );
+  const exactGpsCount = complaints.filter(
+    (complaint) => complaint.locationSource === "device"
+  ).length;
+  const openCriticalOrSla = new Set([
+    ...criticalOpen.map((complaint) => complaint.id),
+    ...slaRisk.map((complaint) => complaint.id),
+  ]).size;
+
+  const selectComplaint = (id: string) => {
+    setSelectedSpotId(id);
+    onSelectComplaint(id);
+  };
+
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "24px", height: "100%" }}>
-      
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+    <section className="intelligence-dashboard">
+      <div className="intelligence-command">
         <div>
-          <span className="text-brand" style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "6px" }}>
-            Live Operations Network
-          </span>
-          <h2 style={{ margin: 0, fontSize: "24px" }}>City Intelligence & Forecasting</h2>
+          <span className="system-label">City intelligence layer</span>
+          <h2>Live complaint spots and predictive risk</h2>
+          <p>
+            Exact complaint coordinates, ward hotspots, SLA flashpoints, and
+            forecasted civic risk zones for Greater Chennai operations.
+          </p>
+        </div>
+
+        <div className="intelligence-command-meta">
+          <span className="badge success">{exactGpsCount} GPS locked</span>
+          <span className="badge warning">{predictedRisks.length} forecasts</span>
+          <span className="badge neutral">{activeComplaints.length} open</span>
         </div>
       </div>
 
-      {/* Main Split Layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: "24px", alignItems: "start" }}>
-        
-        {/* Left Column: GIS Map Console */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "24px", position: "sticky", top: "24px" }}>
-          
-          <div className="card" style={{ padding: "0", overflow: "hidden", border: "1px solid var(--border-focus)", position: "relative" }}>
-            
-            <div style={{ position: "absolute", top: "0", left: "0", right: "0", padding: "16px", background: "linear-gradient(to bottom, rgba(9, 14, 23, 0.9), transparent)", zIndex: 30, display: "flex", justifyContent: "space-between", alignItems: "flex-start", pointerEvents: "none" }}>
+      <div className="intelligence-kpi-grid">
+        <InsightCard
+          icon={<MapPinned size={18} />}
+          label="Exact complaint spots"
+          value={complaints.length}
+          helper={`${exactGpsCount} received from device GPS, ${
+            complaints.length - exactGpsCount
+          } mapped from civic reference data.`}
+          tone="brand"
+        />
+        <InsightCard
+          icon={<AlertTriangle size={18} />}
+          label="Urgent field attention"
+          value={openCriticalOrSla}
+          helper={`${criticalOpen.length} critical open, ${slaRisk.length} SLA flashpoint(s).`}
+          tone={openCriticalOrSla > 0 ? "critical" : "success"}
+        />
+        <InsightCard
+          icon={<Layers3 size={18} />}
+          label="Top issue pattern"
+          value={topIssue?.label ?? "No data"}
+          helper={topIssue ? `${topIssue.count} report(s) in this category.` : "No complaint category detected yet."}
+          tone="warning"
+        />
+        <InsightCard
+          icon={<Radar size={18} />}
+          label="Hotspot ward"
+          value={topWard?.ward ?? "No data"}
+          helper={topWard ? `${topWard.pending} pending and ${topWard.critical} critical.` : "No ward pressure detected yet."}
+          tone="brand"
+        />
+      </div>
+
+      <div className="intelligence-workspace">
+        <div className="intelligence-map-column">
+          <div className="intelligence-map-card">
+            <div className="intelligence-map-header">
               <div>
-                <h3 style={{ margin: "0 0 4px", fontSize: "15px", display: "flex", alignItems: "center", gap: "8px", textShadow: "0 2px 4px rgba(0,0,0,0.5)" }}>
-                  <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--success)" }} />
-                  City operations map
-                </h3>
-                <span className="text-muted" style={{ fontSize: "11px", fontFamily: "monospace", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                  {complaints.length} active complaints
-                </span>
+                <span className="system-label">GIS operations map</span>
+                <h3>Complaint pins by exact coordinate</h3>
               </div>
-              <div style={{ textAlign: "right" }}>
-                <span className="badge" style={{ background: "rgba(15, 23, 42, 0.8)", border: "1px solid var(--border)" }}>Live data</span>
-              </div>
+              <span className="badge neutral">Leaflet + Supabase data</span>
             </div>
 
-            {/* The Real Leaflet Map Container */}
-            <div style={{ position: "relative", height: "560px", background: "var(--bg-soft)", zIndex: 10 }}>
-              <RealCityMap 
-                complaints={complaints} 
-                predictedRisks={predictedRisks} 
-                onSelectComplaint={onSelectComplaint} 
+            <div className="intelligence-map-shell">
+              <RealCityMap
+                complaints={complaints}
+                predictedRisks={predictedRisks}
+                selectedComplaintId={selectedSpot?.id}
+                onSelectComplaint={selectComplaint}
               />
             </div>
+
+            <div className="intelligence-map-legend">
+              <span><i className="legend-dot critical" />Critical</span>
+              <span><i className="legend-dot warning" />High</span>
+              <span><i className="legend-dot brand" />Medium / active</span>
+              <span><i className="legend-ring" />Forecast zone</span>
+            </div>
           </div>
 
-          {/* Core Operational Metrics underneath Map */}
-          <div className="grid three">
-            <MetricCard label="Forecasted Zones" value={predictedRisks.length} variant={predictedRisks.length > 0 ? "warning" : "neutral"} />
-            <MetricCard label="SLA Flashpoints" value={slaRisk.length} variant={slaRisk.length > 0 ? "warning" : "success"} />
-            <MetricCard label="Critical Unresolved" value={criticalOpen.length} variant={criticalOpen.length > 0 ? "critical" : "success"} />
+          <div className="intelligence-hotspots">
+            {coordinateHotspots.map((hotspot) => (
+              <button
+                key={hotspot.key}
+                className="intelligence-hotspot-card"
+                type="button"
+                onClick={() => selectComplaint(hotspot.representativeId)}
+              >
+                <Crosshair size={16} />
+                <div>
+                  <strong>{hotspot.label}</strong>
+                  <span>{hotspot.ward}</span>
+                  <p>{hotspot.issueLabel} near {hotspot.locationText}</p>
+                </div>
+                <span className="badge warning">{hotspot.openCount} open</span>
+              </button>
+            ))}
           </div>
-
         </div>
 
-        {/* Right Column: Intelligence Feeds (Scrollable) */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-          
-          {/* Predictive Risk Panel */}
-          <div className="card" style={{ border: "1px solid rgba(245, 158, 11, 0.3)", background: "linear-gradient(180deg, rgba(245, 158, 11, 0.05) 0%, transparent 100%)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
-              <div style={{ padding: "6px", background: "rgba(245, 158, 11, 0.1)", borderRadius: "8px", color: "var(--warning)" }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/></svg>
-              </div>
+        <aside className="intelligence-side-panel">
+          <div className="card intelligence-selected-spot">
+            <div className="section-head">
               <div>
-                <h3 style={{ margin: 0, fontSize: "16px", color: "var(--text)" }}>Predictive Modeling Feed</h3>
-                <span style={{ fontSize: "11px", color: "var(--warning)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Looking ahead 24-48h</span>
+                <span className="system-label">Selected complaint spot</span>
+                <h3>{selectedSpot?.issueLabel ?? "No complaint selected"}</h3>
               </div>
+              <Satellite size={18} color="var(--brand)" />
             </div>
 
-            {predictedRisks.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>No risk zones detected.</p>
+            {!selectedSpot ? (
+              <p className="text-muted">Complaint spots will appear here after data loads.</p>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                {predictedRisks.map((risk) => (
-                  <div key={risk.id} style={{ padding: "14px", background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
-                      <strong style={{ fontSize: "14px", color: "var(--warning)" }}>{risk.label}</strong>
-                      <span className="badge" style={{ background: "rgba(245, 158, 11, 0.1)", color: "var(--warning)", border: "1px solid rgba(245, 158, 11, 0.2)" }}>
-                        Risk: {risk.riskScore}/100
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--muted)", textTransform: "uppercase", fontFamily: "monospace", marginBottom: "8px" }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                      {risk.ward}
-                    </div>
-                    <p style={{ margin: "0 0 10px", fontSize: "13px", color: "var(--soft)", lineHeight: "1.5" }}>{risk.reason}</p>
-                    <div style={{ padding: "8px 10px", background: "var(--bg)", borderRadius: "6px", borderLeft: "2px solid var(--warning)", fontSize: "12px" }}>
-                      <strong style={{ color: "var(--text)" }}>Recommended action: </strong><span className="text-muted">{risk.recommendedAction}</span>
-                    </div>
+              <>
+                <div className="selected-coordinate">
+                  <strong>{coordinateLabel(selectedSpot)}</strong>
+                  <span>
+                    {selectedSpot.locationSource === "device"
+                      ? "Citizen GPS coordinate"
+                      : "Mapped civic reference coordinate"}
+                  </span>
+                </div>
+
+                <dl className="spot-details">
+                  <div>
+                    <dt>Location</dt>
+                    <dd>{selectedSpot.locationText}</dd>
                   </div>
-                ))}
-              </div>
+                  <div>
+                    <dt>Ward</dt>
+                    <dd>{selectedSpot.ward}</dd>
+                  </div>
+                  <div>
+                    <dt>Department</dt>
+                    <dd>{selectedSpot.departmentName}</dd>
+                  </div>
+                  <div>
+                    <dt>SLA deadline</dt>
+                    <dd>{formatDate(selectedSpot.slaDeadline)}</dd>
+                  </div>
+                </dl>
+
+                <div className="selected-spot-actions">
+                  <span className={`badge ${toneClass(selectedSpot.priority)}`}>
+                    {selectedSpot.priority}
+                  </span>
+                  <span className={`badge ${getSlaBadge(selectedSpot).tone}`}>
+                    {getSlaBadge(selectedSpot).label}
+                  </span>
+                  <span className="badge neutral">{selectedSpot.status}</span>
+                </div>
+              </>
             )}
           </div>
 
-          <ClusterIntelligencePanel complaints={complaints} onSelectComplaint={onSelectComplaint} />
+          <div className="card intelligence-feed-card">
+            <div className="section-head">
+              <div>
+                <span className="system-label">Spot ledger</span>
+                <h3>Latest complaint coordinates</h3>
+              </div>
+              <Route size={18} color="var(--warning)" />
+            </div>
 
-          {/* SLA Risk Queue */}
-          <div className="card">
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--critical)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              SLA Flashpoints
-            </h3>
+            <div className="intelligence-spot-list">
+              {complaints.length === 0 ? (
+                <p className="text-muted">No complaint coordinates available.</p>
+              ) : (
+                complaints.slice(0, 8).map((complaint) => {
+                  const isSelected = selectedSpot?.id === complaint.id;
 
-            {slaRisk.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>No current SLA risk zones.</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                {slaRisk.map((complaint) => {
-                  const sla = getSlaBadge(complaint);
                   return (
                     <button
                       key={complaint.id}
-                      onClick={() => onSelectComplaint(complaint.id)}
-                      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "12px", background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", textAlign: "left", cursor: "pointer", transition: "border-color 0.15s ease" }}
-                      onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--border-focus)'}
-                      onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border)'}
+                      className={`intelligence-spot-row ${isSelected ? "active" : ""}`}
+                      type="button"
+                      onClick={() => selectComplaint(complaint.id)}
                     >
+                      <span className={`spot-severity ${toneForPriority(complaint.priority)}`} />
                       <div>
-                        <strong style={{ fontSize: "13px", display: "block", color: "var(--text)" }}>{complaint.issueLabel}</strong>
-                        <span className="text-muted" style={{ fontSize: "11px", fontFamily: "monospace" }}>{complaint.ward} &bull; {complaint.departmentName}</span>
+                        <strong>{complaint.issueLabel}</strong>
+                        <p>{coordinateLabel(complaint)}</p>
+                        <small>
+                          {complaint.ward} · {complaint.departmentName}
+                        </small>
                       </div>
-                      <span className={`badge ${sla.tone}`} style={{ flexShrink: 0 }}>{sla.label}</span>
+                      <span className={`badge ${toneClass(complaint.priority)}`}>
+                        {complaint.severityScore}
+                      </span>
                     </button>
                   );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Ward Hotspot Summary */}
-          <div className="card">
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px" }}>Ward Load Distribution</h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {report.wardReports.length === 0 ? (
-                <p className="small text-muted">No ward-level data available.</p>
-              ) : (
-                report.wardReports.map((ward) => (
-                  <div key={ward.ward} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", background: "var(--bg-soft)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)" }}>
-                    <strong style={{ fontSize: "13px" }}>{ward.ward}</strong>
-                    <div style={{ display: "flex", gap: "12px", fontSize: "11px", fontFamily: "monospace" }}>
-                      <span className="text-muted">TOT:{ward.total}</span>
-                      <span style={{ color: ward.pending > 0 ? "var(--warning)" : "var(--muted)" }}>PEN:{ward.pending}</span>
-                      <span style={{ color: ward.critical > 0 ? "var(--critical)" : "var(--muted)" }}>CRI:{ward.critical}</span>
-                    </div>
-                  </div>
-                ))
+                })
               )}
             </div>
           </div>
+        </aside>
+      </div>
 
+      <div className="intelligence-analysis-grid">
+        <div className="card intelligence-feed-card">
+          <div className="section-head">
+            <div>
+              <span className="system-label">Predictive agent</span>
+              <h3>Next 12-48 hour risk zones</h3>
+            </div>
+            <Activity size={18} color="var(--warning)" />
+          </div>
+
+          <div className="prediction-list">
+            {predictedRisks.length === 0 ? (
+              <p className="text-muted">No risk zones detected.</p>
+            ) : (
+              predictedRisks.map((risk) => (
+                <div className="prediction-item" key={risk.id}>
+                  <div>
+                    <strong>{risk.label}</strong>
+                    <span>{risk.ward} · {risk.latitude.toFixed(5)}, {risk.longitude.toFixed(5)}</span>
+                    <p>{risk.reason}</p>
+                  </div>
+                  <span className="badge warning">{risk.riskScore}/100</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <ClusterIntelligencePanel
+          complaints={complaints}
+          onSelectComplaint={selectComplaint}
+        />
+
+        <div className="card intelligence-feed-card">
+          <div className="section-head">
+            <div>
+              <span className="system-label">SLA flashpoints</span>
+              <h3>Complaints needing escalation watch</h3>
+            </div>
+            <AlertTriangle size={18} color="var(--critical)" />
+          </div>
+
+          <div className="intelligence-spot-list compact">
+            {slaRisk.length === 0 ? (
+              <p className="text-muted">No current SLA risk zones.</p>
+            ) : (
+              slaRisk.map((complaint) => {
+                const sla = getSlaBadge(complaint);
+
+                return (
+                  <button
+                    key={complaint.id}
+                    className="intelligence-spot-row"
+                    type="button"
+                    onClick={() => selectComplaint(complaint.id)}
+                  >
+                    <span className="spot-severity critical" />
+                    <div>
+                      <strong>{complaint.issueLabel}</strong>
+                      <p>{coordinateLabel(complaint)}</p>
+                      <small>{complaint.ward} · {complaint.departmentName}</small>
+                    </div>
+                    <span className={`badge ${sla.tone}`}>{sla.label}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
     </section>

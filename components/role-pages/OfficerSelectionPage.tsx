@@ -20,6 +20,7 @@ export default function OfficerSelectionPage() {
       dataMode={civic.dataMode}
       isLoading={civic.isLoading}
       systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
       onRefresh={civic.refreshComplaints}
     >
       <section style={{ display: "grid", gap: "20px" }}>

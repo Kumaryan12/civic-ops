@@ -16,9 +16,11 @@ export default function GovernanceRolePage() {
       dataMode={civic.dataMode}
       isLoading={civic.isLoading}
       systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
       onRefresh={civic.refreshComplaints}
     >
       <GovernanceReportDashboard
+        complaints={civic.complaints}
         report={civic.report}
         reportText={civic.reportText}
         isGeneratingReport={civic.isGeneratingReport}

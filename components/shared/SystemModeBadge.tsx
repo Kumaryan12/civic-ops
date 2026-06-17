@@ -7,6 +7,7 @@ interface SystemModeBadgeProps {
   dataMode?: "local" | "supabase";
   isLoading?: boolean;
   systemHealth?: SystemHealth | null;
+  systemError?: string | null;
 }
 
 const StatusDot = () => (
@@ -26,6 +27,7 @@ export default function SystemModeBadge({
   dataMode = "local",
   isLoading = false,
   systemHealth = null,
+  systemError = null,
 }: SystemModeBadgeProps) {
   const llmProvider = systemHealth?.llmProvider ?? "none";
   const llmAvailable = Boolean(systemHealth?.llmConfigured);
@@ -38,7 +40,14 @@ export default function SystemModeBadge({
 
   return (
     <div className="system-mode-badges">
-      <span className={`mode-badge ${dataMode}`}>
+      <span
+        className={`mode-badge ${dataMode}`}
+        title={
+          dataMode === "supabase"
+            ? "Using Supabase as the live database."
+            : systemError ?? "Using local demo data in this browser."
+        }
+      >
         <StatusDot />
         {dataMode === "supabase" ? "Live DB" : "Local data"}
       </span>

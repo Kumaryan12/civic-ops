@@ -109,6 +109,7 @@ export default function CivicOpsApp() {
 
       {civic.activeView === "governance" && (
         <GovernanceReportDashboard
+          complaints={civic.complaints}
           report={civic.report}
           reportText={civic.reportText}
           isGeneratingReport={civic.isGeneratingReport}

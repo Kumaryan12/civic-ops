@@ -76,6 +76,32 @@ export interface StatusUpdate {
   at: string;
 }
 
+export type NotificationChannel =
+  | "portal"
+  | "console"
+  | "phone"
+  | "whatsapp"
+  | "email"
+  | "sms";
+
+export interface NotificationAuditItem {
+  id: string;
+  event:
+    | "citizen_acknowledgement"
+    | "department_assignment"
+    | "escalation_alert"
+    | "closure_verification_request"
+    | "citizen_resolution_confirmed"
+    | "citizen_reopen_alert";
+  recipientRole: string;
+  recipient: string;
+  channel: NotificationChannel;
+  status: "sent" | "queued" | "manual" | "failed";
+  provider: string;
+  message: string;
+  at: string;
+}
+
 export interface Complaint {
   id: string;
   title: string;
@@ -125,6 +151,7 @@ export interface Complaint {
 
   statusHistory: StatusUpdate[];
   agentTrace: AgentTraceItem[];
+  notificationAudit?: NotificationAuditItem[];
 }
 
 export interface Department {
@@ -141,6 +168,8 @@ export interface WardLocation {
   municipality: string;
   latitude: number;
   longitude: number;
+  zone?: string;
+  municipalInbox?: string;
 }
 
 export interface DepartmentReport {

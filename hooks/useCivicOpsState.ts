@@ -302,7 +302,7 @@ export function useCivicOpsState() {
         setLastCreatedId(readLocalValue(LAST_CREATED_ID_STORAGE_KEY));
       }
 
-      await loadSystemHealth();
+      const health = await loadSystemHealth();
 
       if (isSupabaseEnabledInBrowser()) {
         const response = await fetch("/api/complaints");
@@ -326,9 +326,23 @@ export function useCivicOpsState() {
           setSelectedId(getRememberedSelectedId(nextComplaints));
           setLastCreatedId(readLocalValue(LAST_CREATED_ID_STORAGE_KEY));
           setDataMode("supabase");
+          setSystemError(null);
           writeLocalComplaints(nextComplaints);
           return;
         }
+
+        setSystemError(
+          result.message ??
+            `Supabase complaints API returned HTTP ${response.status}.`
+        );
+      } else if (health?.supabaseConfigured) {
+        setSystemError(
+          "Supabase is configured on the server, but the browser bundle is missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Restart the dev server after updating .env.local."
+        );
+      } else {
+        setSystemError(
+          "Supabase is not configured, so CivicOps is using local demo data."
+        );
       }
 
       if (local) {

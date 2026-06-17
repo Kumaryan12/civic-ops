@@ -22,6 +22,7 @@ import type { PredictedRisk } from "@/lib/predictiveAgents";
 interface RealCityMapProps {
   complaints: Complaint[];
   predictedRisks: PredictedRisk[];
+  selectedComplaintId?: string | null;
   onSelectComplaint: (id: string) => void;
 }
 
@@ -44,8 +45,8 @@ function getLatLng(item: MappablePoint): [number, number] {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
   
-  const lat = 28.4659 + (hash % 100) / 2500;
-  const lng = 77.0387 + ((hash >> 3) % 100) / 2500;
+  const lat = 13.0827 + (hash % 100) / 2500;
+  const lng = 80.2707 + ((hash >> 3) % 100) / 2500;
   return [lat, lng];
 }
 
@@ -77,8 +78,34 @@ function FitMapToPoints({ points }: { points: Array<[number, number]> }) {
   return null;
 }
 
-export default function RealCityMap({ complaints, predictedRisks, onSelectComplaint }: RealCityMapProps) {
-  const center: [number, number] = [28.4659, 77.0387];
+function LocateSelectedComplaint({
+  complaint,
+}: {
+  complaint: Complaint | null;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!complaint) return;
+
+    const point = getLatLng(complaint);
+
+    map.flyTo(point, Math.max(map.getZoom(), 16), {
+      animate: true,
+      duration: 0.75,
+    });
+  }, [complaint, map]);
+
+  return null;
+}
+
+export default function RealCityMap({
+  complaints,
+  predictedRisks,
+  selectedComplaintId = null,
+  onSelectComplaint,
+}: RealCityMapProps) {
+  const center: [number, number] = [13.0827, 80.2707];
   const complaintPoints = useMemo(
     () => complaints.map((complaint) => getLatLng(complaint)),
     [complaints]
@@ -90,6 +117,14 @@ export default function RealCityMap({ complaints, predictedRisks, onSelectCompla
   const allPoints = useMemo(
     () => [...complaintPoints, ...riskPoints],
     [complaintPoints, riskPoints]
+  );
+  const selectedComplaint = useMemo(
+    () =>
+      selectedComplaintId
+        ? complaints.find((complaint) => complaint.id === selectedComplaintId) ??
+          null
+        : null,
+    [complaints, selectedComplaintId]
   );
 
   return (
@@ -122,65 +157,97 @@ export default function RealCityMap({ complaints, predictedRisks, onSelectCompla
       <ZoomControl position="bottomright" />
       <ScaleControl position="bottomleft" />
       <FitMapToPoints points={allPoints} />
+      <LocateSelectedComplaint complaint={selectedComplaint} />
 
       <LayersControl.Overlay checked name="Active complaints">
         <LayerGroup>
           {complaints.map((complaint) => {
             const color = getComplaintColor(complaint);
             const centerPoint = getLatLng(complaint);
+            const isSelected = complaint.id === selectedComplaintId;
             
             return (
-              <CircleMarker
-                key={complaint.id}
-                center={centerPoint}
-                radius={Math.max(7, Math.min(18, 6 + complaint.severityScore / 12))}
-                pathOptions={{
-                  color,
-                  fillColor: color,
-                  fillOpacity: 0.68,
-                  weight: 2,
-                }}
-                eventHandlers={{
-                  click: () => onSelectComplaint(complaint.id),
-                  mouseover: (event) => event.target.openTooltip(),
-                }}
-              >
-                <Tooltip direction="top" offset={[0, -4]} opacity={0.95}>
-                  <strong>{complaint.issueLabel}</strong>
-                  <br />
-                  {complaint.priority} · {complaint.status}
-                </Tooltip>
-                <Popup className="dark-popup" minWidth={220}>
-                  <strong style={{ color: "#0f172a", fontSize: "14px", display: "block", marginBottom: "6px" }}>
-                    {complaint.issueLabel}
-                  </strong>
-                  <span style={{ color: "#475569", fontSize: "12px", display: "block", marginBottom: "6px" }}>
-                    {complaint.departmentName}
-                  </span>
-                  <span style={{ color: "#475569", fontSize: "12px", fontFamily: "monospace", display: "block", marginBottom: "6px" }}>
-                    {centerPoint[0].toFixed(5)}, {centerPoint[1].toFixed(5)}
-                  </span>
-                  <span style={{ color: "#334155", fontSize: "12px", display: "block", marginBottom: "10px" }}>
-                    {complaint.ward} · {complaint.priority} · {complaint.status}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectComplaint(complaint.id)}
-                    style={{
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "6px",
-                      background: "#f8fafc",
-                      color: "#0f172a",
-                      padding: "6px 9px",
-                      cursor: "pointer",
-                      fontSize: "12px",
-                      fontWeight: 700,
+              <LayerGroup key={complaint.id}>
+                {isSelected && (
+                  <CircleMarker
+                    center={centerPoint}
+                    radius={30}
+                    interactive={false}
+                    pathOptions={{
+                      className: "selected-map-glow",
+                      color,
+                      fillColor: color,
+                      fillOpacity: 0.18,
+                      opacity: 0.9,
+                      weight: 2,
                     }}
-                  >
-                    Open complaint
-                  </button>
-                </Popup>
-              </CircleMarker>
+                  />
+                )}
+
+                <CircleMarker
+                  center={centerPoint}
+                  radius={Math.max(
+                    isSelected ? 12 : 7,
+                    Math.min(isSelected ? 22 : 18, 6 + complaint.severityScore / 12)
+                  )}
+                  pathOptions={{
+                    className: isSelected ? "selected-map-pin" : undefined,
+                    color: isSelected ? "#f8fafc" : color,
+                    fillColor: color,
+                    fillOpacity: isSelected ? 0.95 : 0.68,
+                    weight: isSelected ? 4 : 2,
+                  }}
+                  eventHandlers={{
+                    click: () => onSelectComplaint(complaint.id),
+                    mouseover: (event) => event.target.openTooltip(),
+                  }}
+                >
+                  <Tooltip direction="top" offset={[0, -4]} opacity={0.95}>
+                    <strong>{complaint.issueLabel}</strong>
+                    <br />
+                    {complaint.priority} · {complaint.status}
+                  </Tooltip>
+                  <Popup className="dark-popup" minWidth={220}>
+                    <strong style={{ color: "#0f172a", fontSize: "14px", display: "block", marginBottom: "6px" }}>
+                      {complaint.issueLabel}
+                    </strong>
+                    <span style={{ color: "#475569", fontSize: "12px", display: "block", marginBottom: "6px" }}>
+                      {complaint.departmentName}
+                    </span>
+                    <span style={{ color: "#475569", fontSize: "12px", fontFamily: "monospace", display: "block", marginBottom: "6px" }}>
+                      {centerPoint[0].toFixed(5)}, {centerPoint[1].toFixed(5)}
+                    </span>
+                    <span style={{ color: "#475569", fontSize: "12px", display: "block", marginBottom: "6px" }}>
+                      {complaint.locationSource === "device"
+                        ? `GPS locked${
+                            complaint.locationAccuracy
+                              ? ` · ±${Math.round(complaint.locationAccuracy)}m`
+                              : ""
+                          }`
+                        : "Mapped from ward reference point"}
+                    </span>
+                    <span style={{ color: "#334155", fontSize: "12px", display: "block", marginBottom: "10px" }}>
+                      {complaint.ward} · {complaint.priority} · {complaint.status}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectComplaint(complaint.id)}
+                      style={{
+                        border: "1px solid #cbd5e1",
+                        borderRadius: "6px",
+                        background: "#f8fafc",
+                        color: "#0f172a",
+                        padding: "6px 9px",
+                        cursor: "pointer",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      Open complaint
+                    </button>
+                  </Popup>
+                </CircleMarker>
+              </LayerGroup>
             );
           })}
         </LayerGroup>

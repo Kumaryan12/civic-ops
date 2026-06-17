@@ -27,6 +27,7 @@ export default function DepartmentOfficerRolePage({
         dataMode={civic.dataMode}
         isLoading={civic.isLoading}
         systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
         onRefresh={civic.refreshComplaints}
       >
         <div
@@ -78,6 +79,7 @@ export default function DepartmentOfficerRolePage({
       dataMode={civic.dataMode}
       isLoading={civic.isLoading}
       systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
       onRefresh={civic.refreshComplaints}
     >
       <FieldOfficerDashboard

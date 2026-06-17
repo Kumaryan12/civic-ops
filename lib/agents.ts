@@ -4,6 +4,14 @@ import {
   SLA_HOURS,
   WARD_LOCATIONS,
 } from "@/lib/data";
+import { findNearestChennaiWard } from "@/lib/utils/location";
+import {
+  appendNotificationAudit,
+  createNotificationAuditItem,
+} from "@/lib/services/notificationAudit";
+import {
+  getMunicipalRoutingTarget,
+} from "@/lib/services/municipalRouting";
 import type {
   AgentTraceItem,
   AiComplaintAnalysis,
@@ -87,6 +95,14 @@ function includesAny(text: string, keywords: string[]) {
   return keywords.some((keyword) => text.includes(keyword));
 }
 
+function normalizeLocationText(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function makeId(prefix: string) {
   const random = Math.random().toString(36).slice(2, 7).toUpperCase();
   return `${prefix}-${Date.now().toString().slice(-5)}-${random}`;
@@ -124,10 +140,10 @@ export function extractLocation(input: ComplaintInput): string {
 }
 
 export function mapLocationToWard(locationText: string): WardLocation {
-  const normalized = locationText.toLowerCase();
+  const normalized = normalizeLocationText(locationText);
 
   const directMatch = WARD_LOCATIONS.find((location) =>
-    normalized.includes(location.key)
+    normalized.includes(normalizeLocationText(location.key))
   );
 
   if (directMatch) return directMatch;
@@ -143,11 +159,11 @@ export function mapLocationToWard(locationText: string): WardLocation {
   }
 
   return {
-    key: "central civic area",
-    ward: "Ward Central",
-    municipality: "Central Municipality",
-    latitude: 28.4659,
-    longitude: 77.0387,
+    key: "chennai civic area",
+    ward: "Chennai ward pending",
+    municipality: "Greater Chennai Corporation",
+    latitude: 13.0827,
+    longitude: 80.2707,
   };
 }
 
@@ -268,10 +284,11 @@ export function processComplaint(
     typeof input.latitude === "number" && typeof input.longitude === "number";
 
   const mappedLocation = hasDeviceLocation
-    ? {
+    ? findNearestChennaiWard(input.latitude as number, input.longitude as number) ??
+      {
         key: "device gps location",
         ward: "Jurisdiction pending",
-        municipality: "GPS captured location",
+        municipality: "Outside Chennai reference area",
         latitude: input.latitude as number,
         longitude: input.longitude as number,
       }
@@ -352,16 +369,29 @@ export function processComplaint(
       agent: "Location Intelligence Agent",
       decision:
         locationSource === "device"
-          ? "Exact GPS captured; jurisdiction pending"
+          ? mappedLocation.ward === "Jurisdiction pending"
+            ? "Exact GPS captured; jurisdiction pending"
+            : `GPS mapped to ${mappedLocation.ward}`
           : `Mapped manual location to ${mappedLocation.ward}`,
-      confidence: locationSource === "device" ? 0.92 : 0.82,
+      confidence:
+        locationSource === "device" && mappedLocation.ward !== "Jurisdiction pending"
+          ? 0.9
+          : locationSource === "device"
+          ? 0.74
+          : 0.82,
       detail:
         locationSource === "device"
-          ? `Device coordinates ${finalLatitude.toFixed(
-              5
-            )}, ${finalLongitude.toFixed(
-              5
-            )} captured from browser GPS. Municipal GIS mapping is not connected, so ward/jurisdiction remains pending.`
+          ? mappedLocation.ward === "Jurisdiction pending"
+            ? `Device coordinates ${finalLatitude.toFixed(
+                5
+              )}, ${finalLongitude.toFixed(
+                5
+              )} are outside the Chennai reference area. A municipal GIS lookup is required before dispatch.`
+            : `Device coordinates ${finalLatitude.toFixed(
+                5
+              )}, ${finalLongitude.toFixed(5)} matched nearest Chennai reference point for ${
+                mappedLocation.municipality
+              }.`
           : `${manualLocationText} mapped to ${mappedLocation.municipality}.`,
     },
     {
@@ -408,7 +438,7 @@ export function processComplaint(
     },
   ];
 
-  return {
+  const complaint: Complaint = {
     id: makeId("CMP"),
     title: `${issueLabel} - ${locationText}`,
     citizenName: input.citizenName.trim() || "Anonymous Citizen",
@@ -454,6 +484,31 @@ export function processComplaint(
     ],
     agentTrace: trace,
   };
+
+  const municipalTarget = getMunicipalRoutingTarget(complaint);
+
+  return appendNotificationAudit(complaint, [
+    createNotificationAuditItem({
+      event: "citizen_acknowledgement",
+      recipientRole: "Citizen",
+      recipient: complaint.citizenContact,
+      channel: "portal",
+      status: "queued",
+      provider: "local-demo",
+      message: `Complaint ${complaint.id} registered with ${complaint.departmentName}.`,
+      at: now.toISOString(),
+    }),
+    createNotificationAuditItem({
+      event: "department_assignment",
+      recipientRole: "GCC zone routing desk",
+      recipient: municipalTarget.to,
+      channel: "console",
+      status: "queued",
+      provider: "local-demo",
+      message: `${complaint.issueLabel} queued for ${municipalTarget.ward}, ${municipalTarget.zone}.`,
+      at: now.toISOString(),
+    }),
+  ]);
 }
 
 export function getSlaState(complaint: Complaint): SlaState {
@@ -514,7 +569,7 @@ export function escalateComplaint(complaint: Complaint): Complaint {
 
   const now = new Date().toISOString();
 
-  return {
+  const escalatedComplaint: Complaint = {
     ...complaint,
     escalationLevel: nextLevel,
     escalatedTo,
@@ -540,6 +595,22 @@ export function escalateComplaint(complaint: Complaint): Complaint {
       },
     ],
   };
+
+  const municipalTarget = getMunicipalRoutingTarget(escalatedComplaint);
+
+  return appendNotificationAudit(
+    escalatedComplaint,
+    createNotificationAuditItem({
+      event: "escalation_alert",
+      recipientRole: escalatedTo,
+      recipient: municipalTarget.to,
+      channel: "console",
+      status: "queued",
+      provider: "local-demo",
+      message: `Escalation level ${nextLevel} queued for ${municipalTarget.ward}, ${municipalTarget.zone}.`,
+      at: now,
+    })
+  );
 }
 
 function average(numbers: number[]) {
@@ -715,7 +786,7 @@ export function buildTransparencyReport(
 export function verifyResolutionByCitizen(complaint: Complaint): Complaint {
   const now = new Date().toISOString();
 
-  return {
+  const verifiedComplaint: Complaint = {
     ...complaint,
     status: "Citizen Verified",
     verificationStatus: "verified",
@@ -740,13 +811,27 @@ export function verifyResolutionByCitizen(complaint: Complaint): Complaint {
       },
     ],
   };
+
+  return appendNotificationAudit(
+    verifiedComplaint,
+    createNotificationAuditItem({
+      event: "citizen_resolution_confirmed",
+      recipientRole: "GCC closure desk",
+      recipient: getMunicipalRoutingTarget(verifiedComplaint).to,
+      channel: "portal",
+      status: "manual",
+      provider: "citizen-portal",
+      message: `Citizen confirmed resolution for ${verifiedComplaint.id}.`,
+      at: now,
+    })
+  );
 }
 
 export function rejectResolutionByCitizen(complaint: Complaint): Complaint {
   const now = new Date().toISOString();
   const escalatedComplaint = escalateComplaint(complaint);
 
-  return {
+  const reopenedComplaint: Complaint = {
     ...escalatedComplaint,
     status: "In Progress",
     verificationStatus: "reopened",
@@ -772,6 +857,20 @@ export function rejectResolutionByCitizen(complaint: Complaint): Complaint {
       },
     ],
   };
+
+  return appendNotificationAudit(
+    reopenedComplaint,
+    createNotificationAuditItem({
+      event: "citizen_reopen_alert",
+      recipientRole: "GCC supervisor desk",
+      recipient: getMunicipalRoutingTarget(reopenedComplaint).to,
+      channel: "portal",
+      status: "queued",
+      provider: "citizen-portal",
+      message: `Citizen rejected closure for ${reopenedComplaint.id}; complaint reopened for field review.`,
+      at: now,
+    })
+  );
 }
 
 export function addOfficerClosureProof(
@@ -781,7 +880,7 @@ export function addOfficerClosureProof(
 ): Complaint {
   const now = new Date().toISOString();
 
-  return {
+  const closedComplaint: Complaint = {
     ...complaint,
     status: "Resolved",
     closureNote: closureNote.trim(),
@@ -810,4 +909,18 @@ export function addOfficerClosureProof(
       },
     ],
   };
+
+  return appendNotificationAudit(
+    closedComplaint,
+    createNotificationAuditItem({
+      event: "closure_verification_request",
+      recipientRole: "Citizen",
+      recipient: closedComplaint.citizenContact,
+      channel: "portal",
+      status: "queued",
+      provider: "local-demo",
+      message: `Closure proof submitted for ${closedComplaint.id}; citizen verification requested.`,
+      at: now,
+    })
+  );
 }

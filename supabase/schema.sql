@@ -63,6 +63,7 @@ create table if not exists complaints (
   image_hint text,
   image_analysis jsonb,
   work_order jsonb,
+  notification_audit jsonb not null default '[]'::jsonb,
   closure_note text,
   closure_image_url text,
   resolved_at timestamptz,
@@ -118,6 +119,9 @@ add column if not exists location_source text default 'manual';
 
 alter table complaints
 add column if not exists location_accuracy numeric;
+
+alter table complaints
+add column if not exists notification_audit jsonb not null default '[]'::jsonb;
 
 -- -----------------------------
 -- Complaint Updates
@@ -305,10 +309,12 @@ insert into wards (
   longitude
 )
 values
-  ('sector-14', 'Ward 14', 'North Zone Municipality', 28.4712, 77.0461),
-  ('sector-9', 'Ward 9', 'East Zone Municipality', 28.4595, 77.0311),
-  ('main-road', 'Ward 3', 'Central Municipality', 28.4659, 77.0387),
-  ('market', 'Ward 14', 'North Zone Municipality', 28.4721, 77.0476),
-  ('temple', 'Ward 9', 'East Zone Municipality', 28.4588, 77.0304),
-  ('school', 'Ward 3', 'Central Municipality', 28.4668, 77.0398)
+  ('t-nagar', 'Ward 133 - T. Nagar', 'Greater Chennai Corporation - Zone 10 Kodambakkam', 13.0418, 80.2341),
+  ('mylapore', 'Ward 125 - Mylapore', 'Greater Chennai Corporation - Zone 9 Teynampet', 13.0339, 80.2697),
+  ('adyar', 'Ward 174 - Adyar', 'Greater Chennai Corporation - Zone 13 Adyar', 13.0067, 80.2578),
+  ('velachery', 'Ward 179 - Velachery', 'Greater Chennai Corporation - Zone 13 Adyar', 12.9815, 80.2180),
+  ('anna-nagar', 'Ward 102 - Anna Nagar', 'Greater Chennai Corporation - Zone 8 Anna Nagar', 13.0850, 80.2101),
+  ('royapuram', 'Ward 57 - Royapuram', 'Greater Chennai Corporation - Zone 5 Royapuram', 13.1041, 80.2936),
+  ('alandur', 'Ward 162 - Alandur', 'Greater Chennai Corporation - Zone 12 Alandur', 13.0025, 80.2006),
+  ('sholinganallur', 'Ward 198 - Sholinganallur', 'Greater Chennai Corporation - Zone 15 Sholinganallur', 12.9010, 80.2279)
 on conflict (slug) do nothing;

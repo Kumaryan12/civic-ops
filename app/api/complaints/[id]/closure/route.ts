@@ -3,6 +3,10 @@ import type { Complaint } from "@/types";
 import { addOfficerClosureProof } from "@/lib/agents";
 import { updateComplaintInSupabase } from "@/lib/services/complaintStorage";
 import { sendCitizenUpdate } from "@/lib/services/notificationService";
+import {
+  appendNotificationAudit,
+  createNotificationAuditItem,
+} from "@/lib/services/notificationAudit";
 import { isSupabaseServerConfigured } from "@/lib/supabase/server";
 
 interface RouteContext {
@@ -45,19 +49,13 @@ export async function PATCH(request: Request, context: RouteContext) {
         ? body.closureImageUrl
         : undefined;
 
-    const updatedComplaint = addOfficerClosureProof(
+    let updatedComplaint = addOfficerClosureProof(
       complaint,
       closureNote,
       closureImageUrl
     );
 
-    let databaseId: string | null = null;
-
-    if (isSupabaseServerConfigured()) {
-      databaseId = await updateComplaintInSupabase(updatedComplaint);
-    }
-
-    await sendCitizenUpdate({
+    const citizenDelivery = await sendCitizenUpdate({
       to: updatedComplaint.citizenContact,
       subject: `Resolution proof submitted: ${updatedComplaint.id}`,
       message:
@@ -67,6 +65,25 @@ export async function PATCH(request: Request, context: RouteContext) {
         status: updatedComplaint.status,
       },
     });
+
+    updatedComplaint = appendNotificationAudit(
+      updatedComplaint,
+      createNotificationAuditItem({
+        event: "closure_verification_request",
+        recipientRole: "Citizen",
+        recipient: updatedComplaint.citizenContact,
+        channel: "console",
+        status: "sent",
+        provider: citizenDelivery.provider,
+        message: `Citizen verification request sent for ${updatedComplaint.id}.`,
+      })
+    );
+
+    let databaseId: string | null = null;
+
+    if (isSupabaseServerConfigured()) {
+      databaseId = await updateComplaintInSupabase(updatedComplaint);
+    }
 
     return NextResponse.json({
       success: true,

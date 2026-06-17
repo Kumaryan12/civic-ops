@@ -49,3 +49,20 @@ export function findNearestWard(latitude: number, longitude: number) {
     }))
     .sort((a, b) => a.distanceKm - b.distanceKm)[0];
 }
+
+export function isInsideChennaiReferenceArea(latitude: number, longitude: number) {
+  return (
+    latitude >= 12.85 &&
+    latitude <= 13.2 &&
+    longitude >= 80.12 &&
+    longitude <= 80.35
+  );
+}
+
+export function findNearestChennaiWard(latitude: number, longitude: number) {
+  if (!isInsideChennaiReferenceArea(latitude, longitude)) {
+    return null;
+  }
+
+  return findNearestWard(latitude, longitude);
+}

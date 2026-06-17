@@ -93,7 +93,9 @@ export default function CitizenDashboard({
         });
 
         setLocationMessage(
-          `Location captured. Accuracy: ${Math.round(accuracy)} meters.`
+          `Location captured. Chennai ward will be matched after submission. Accuracy: ${Math.round(
+            accuracy
+          )} meters.`
         );
 
         setIsLocating(false);
@@ -220,7 +222,7 @@ export default function CitizenDashboard({
                       type="number"
                       step="0.000001"
                       value={form.latitude ?? ""}
-                      placeholder="28.501230"
+                      placeholder="13.041800"
                       onChange={(event) =>
                         updateTestCoordinate(
                           "latitude",
@@ -238,7 +240,7 @@ export default function CitizenDashboard({
                       type="number"
                       step="0.000001"
                       value={form.longitude ?? ""}
-                      placeholder="77.112340"
+                      placeholder="80.234100"
                       onChange={(event) =>
                         updateTestCoordinate(
                           "longitude",

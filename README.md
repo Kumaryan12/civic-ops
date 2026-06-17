@@ -39,6 +39,12 @@ For direct API smoke testing, open:
 http://localhost:3000/backend-test
 ```
 
+For the read-only public transparency report, open:
+
+```text
+http://localhost:3000/transparency
+```
+
 ## Configure Supabase
 
 The app runs in local demo mode by default. To switch it to Supabase mode:
@@ -113,12 +119,13 @@ The deterministic agents remain active as guardrails and fallback behavior.
 ## Demo flow
 
 1. Open Citizen Intake.
-2. Submit the default garbage complaint near Sector 14.
+2. Submit the default garbage complaint near T. Nagar.
 3. The system opens the Operations Dashboard.
 4. Show the agent decision trace.
 5. Select the open manhole complaint to show critical SLA breach.
 6. Click Escalate.
 7. Open Transparency Report and copy the generated governance report.
+8. Open `/transparency` to show the public-safe city report without citizen PII.
 
 ## Suggested pitch line
 

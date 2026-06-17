@@ -3,21 +3,16 @@
 
 import type { Complaint } from "@/types";
 import { getHoursUntilDeadline, getSlaState } from "@/lib/agents";
-import { toneClass } from "@/lib/utils/formatters";
+import { formatDate, toneClass } from "@/lib/utils/formatters";
+import {
+  getMunicipalRoutingTarget,
+  getWhatsappComplaintUrl,
+} from "@/lib/services/municipalRouting";
 
 interface CitizenTrackingPanelProps {
   complaint: Complaint | null;
   onVerify: () => void;
   onReject: () => void;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
 }
 
 function getCitizenSlaMessage(complaint: Complaint) {
@@ -40,6 +35,45 @@ function getCitizenSlaMessage(complaint: Complaint) {
   }
 
   return { text: `${hours}h remaining`, color: "var(--text)" };
+}
+
+function JurisdictionField({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div>
+      <span
+        className="text-muted"
+        style={{
+          display: "block",
+          fontSize: "11px",
+          textTransform: "uppercase",
+          letterSpacing: "0.05em",
+          marginBottom: "4px",
+        }}
+      >
+        {label}
+      </span>
+      <strong style={{ fontSize: "13px" }}>{value}</strong>
+    </div>
+  );
+}
+
+function formatNotificationEvent(event: string) {
+  return event
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function getAuditTone(status: string) {
+  if (status === "sent") return "var(--success)";
+  if (status === "failed") return "var(--critical)";
+  if (status === "manual") return "var(--brand)";
+  return "var(--warning)";
 }
 
 export default function CitizenTrackingPanel({
@@ -100,6 +134,16 @@ export default function CitizenTrackingPanel({
     .replace(/\b\w/g, (char) => char.toUpperCase());
 
   const slaInfo = getCitizenSlaMessage(complaint);
+  const municipalTarget = getMunicipalRoutingTarget(complaint);
+  const notificationAudit = [...(complaint.notificationAudit ?? [])].sort(
+    (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime()
+  );
+  const matchStatus =
+    complaint.ward === "Jurisdiction pending"
+      ? "Manual GCC verification required"
+      : complaint.locationSource === "device"
+      ? "GPS matched to nearest Chennai ward"
+      : "Mapped from Chennai location text";
 
   return (
     <div className="card" style={{ display: "flex", flexDirection: "column", gap: "24px", height: "100%" }}>
@@ -159,6 +203,209 @@ export default function CitizenTrackingPanel({
       </div>
 
       <div style={{ height: "1px", background: "var(--border)", margin: "4px 0" }} />
+
+      <div
+        style={{
+          padding: "18px",
+          border: "1px solid rgba(14, 165, 233, 0.28)",
+          borderRadius: "var(--radius-md)",
+          background: "rgba(14, 165, 233, 0.07)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "16px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <span
+              className="text-brand"
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                display: "block",
+                marginBottom: "4px",
+              }}
+            >
+              Chennai jurisdiction match
+            </span>
+            <h4 style={{ margin: 0, fontSize: "15px" }}>
+              {municipalTarget.zone}
+            </h4>
+          </div>
+          <span className="badge success" style={{ flexShrink: 0 }}>
+            Routed
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: "14px",
+          }}
+        >
+          <JurisdictionField label="Matched ward" value={complaint.ward} />
+          <JurisdictionField
+            label="GCC zone"
+            value={municipalTarget.zone}
+          />
+          <JurisdictionField
+            label="Concerned department"
+            value={complaint.departmentName}
+          />
+          <JurisdictionField
+            label="Coordinates"
+            value={`${complaint.latitude.toFixed(5)}, ${complaint.longitude.toFixed(5)}`}
+          />
+          <JurisdictionField label="Match method" value={matchStatus} />
+          <JurisdictionField
+            label="Routing desk"
+            value={municipalTarget.to}
+          />
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            flexWrap: "wrap",
+            alignItems: "center",
+          }}
+        >
+          <a className="btn primary" href={municipalTarget.publicContact.phoneHref}>
+            Call GCC {municipalTarget.publicContact.phoneLabel}
+          </a>
+          <a
+            className="btn secondary"
+            href={getWhatsappComplaintUrl(complaint)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            WhatsApp {municipalTarget.publicContact.whatsappLabel}
+          </a>
+          <a
+            className="btn secondary"
+            href={municipalTarget.publicContact.onlineGrievanceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            GCC grievance portal
+          </a>
+        </div>
+
+        <p className="text-muted" style={{ margin: 0, fontSize: "12px" }}>
+          Use your reference ID {complaint.id} when calling or messaging the
+          Greater Chennai Corporation helpline.
+        </p>
+      </div>
+
+      <div>
+        <h4 style={{ margin: "0 0 14px", fontSize: "16px" }}>
+          Notification audit log
+        </h4>
+
+        {notificationAudit.length === 0 ? (
+          <div
+            style={{
+              padding: "16px",
+              border: "1px dashed var(--border-focus)",
+              borderRadius: "var(--radius-md)",
+              background: "var(--bg-soft)",
+            }}
+          >
+            <p className="text-muted" style={{ margin: 0, fontSize: "13px" }}>
+              No notification events recorded yet.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            {notificationAudit.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr) auto",
+                  gap: "12px",
+                  padding: "14px",
+                  background: "var(--bg-soft)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: "8px",
+                        height: "8px",
+                        borderRadius: "50%",
+                        background: getAuditTone(item.status),
+                        flexShrink: 0,
+                      }}
+                    />
+                    <strong style={{ fontSize: "13px" }}>
+                      {formatNotificationEvent(item.event)}
+                    </strong>
+                  </div>
+                  <p
+                    className="text-muted"
+                    style={{ margin: "0 0 8px", fontSize: "12px" }}
+                  >
+                    {item.message}
+                  </p>
+                  <span
+                    className="text-muted"
+                    style={{ fontSize: "11px", fontFamily: "monospace" }}
+                  >
+                    {item.recipientRole}: {item.recipient}
+                  </span>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <span
+                    className="badge neutral"
+                    style={{
+                      display: "inline-flex",
+                      marginBottom: "6px",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {item.status}
+                  </span>
+                  <div
+                    className="text-muted"
+                    style={{ fontSize: "11px", whiteSpace: "nowrap" }}
+                  >
+                    {item.channel} · {item.provider}
+                  </div>
+                  <div
+                    className="text-muted"
+                    style={{ fontSize: "11px", whiteSpace: "nowrap" }}
+                  >
+                    {formatDate(item.at)}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div>
         <h4 style={{ margin: "0 0 20px", fontSize: "16px" }}>Status updates</h4>

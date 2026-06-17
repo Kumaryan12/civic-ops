@@ -18,6 +18,7 @@ export default function IntelligenceRolePage() {
       dataMode={civic.dataMode}
       isLoading={civic.isLoading}
       systemHealth={civic.systemHealth}
+      systemError={civic.systemError}
       onRefresh={civic.refreshComplaints}
     >
       <div className="hero-actions route-actions">

@@ -34,16 +34,16 @@ values
     'CMP-1001',
     'Demo Citizen',
     '9999999999',
-    'Garbage accumulation near Sector 14 market',
-    'Garbage has not been collected near Sector 14 market for 5 days. Bad smell is spreading.',
+    'Garbage accumulation near T. Nagar market',
+    'Garbage has not been collected near T. Nagar market for 5 days. Bad smell is spreading.',
     'solid_waste_management',
     'Solid Waste Management',
     array['public health risk', 'delay reported'],
-    'Sector 14 market',
-    'Ward 14',
-    'North Zone Municipality',
-    28.4721,
-    77.0476,
+    'T. Nagar market',
+    'Ward 133 - T. Nagar',
+    'Greater Chennai Corporation - Zone 10 Kodambakkam',
+    13.0418,
+    80.2341,
     'Municipal Sanitation Unit',
     68,
     'Medium',
@@ -52,7 +52,7 @@ values
     48,
     now() + interval '15 hours',
     12,
-    'CL-WARD14-WASTE',
+    'CL-WARD133-WASTE',
     0,
     null,
     now() - interval '33 hours',
@@ -67,11 +67,11 @@ values
     'open_manhole',
     'Open Manhole',
     array['safety hazard', 'school zone', 'traffic risk'],
-    'Main road near school',
-    'Ward 3',
-    'Central Municipality',
-    28.4668,
-    77.0398,
+    'Adyar main road near school',
+    'Ward 174 - Adyar',
+    'Greater Chennai Corporation - Zone 13 Adyar',
+    13.0067,
+    80.2578,
     'Public Works Department',
     94,
     'Critical',
@@ -80,7 +80,7 @@ values
     6,
     now() - interval '1 hour',
     3,
-    'CL-WARD3-MANHOLE',
+    'CL-WARD174-MANHOLE',
     1,
     'PWD Ward Supervisor',
     now() - interval '8 hours',
@@ -90,16 +90,16 @@ values
     'CMP-1003',
     'Demo Citizen',
     '9999999999',
-    'Streetlight not working near Sector 9 temple',
-    'Streetlight not working near Sector 9 temple. The area becomes dark after evening.',
+    'Streetlight not working near Mylapore temple',
+    'Streetlight not working near Mylapore temple. The area becomes dark after evening.',
     'streetlight_fault',
     'Streetlight Fault',
     array['night safety concern'],
-    'Sector 9 temple',
-    'Ward 9',
-    'East Zone Municipality',
-    28.4588,
-    77.0304,
+    'Mylapore temple',
+    'Ward 125 - Mylapore',
+    'Greater Chennai Corporation - Zone 9 Teynampet',
+    13.0339,
+    80.2697,
     'Electrical Maintenance Department',
     52,
     'Medium',
@@ -108,7 +108,7 @@ values
     72,
     now() + interval '38 hours',
     1,
-    'CL-WARD9-STREETLIGHT',
+    'CL-WARD125-STREETLIGHT',
     0,
     null,
     now() - interval '10 hours',
@@ -174,7 +174,7 @@ insert into agent_traces (complaint_id, agent_name, decision, confidence, detail
 select id, 'Complaint Understanding Agent', 'Detected solid waste issue', 0.94, 'Keywords found: garbage, not collected, bad smell.'
 from complaints where public_id = 'CMP-1001'
 union all
-select id, 'Duplicate Detection Agent', 'Merged with active civic incident', 0.88, '12 similar complaints found in Ward 14.'
+select id, 'Duplicate Detection Agent', 'Merged with active civic incident', 0.88, '12 similar complaints found in Ward 133 - T. Nagar.'
 from complaints where public_id = 'CMP-1001'
 union all
 select id, 'Priority & Severity Agent', 'Marked as Critical', 0.96, 'Open manhole near school creates immediate safety risk.'
@@ -183,7 +183,7 @@ union all
 select id, 'Escalation Agent', 'Escalation triggered', 0.91, 'SLA deadline crossed for a critical issue.'
 from complaints where public_id = 'CMP-1002'
 union all
-select id, 'Location Intelligence Agent', 'Mapped complaint to Ward 9', 0.84, 'Sector 9 temple mapped to East Zone Municipality.'
+select id, 'Location Intelligence Agent', 'Mapped complaint to Ward 125 - Mylapore', 0.84, 'Mylapore temple mapped to Greater Chennai Corporation - Zone 9 Teynampet.'
 from complaints where public_id = 'CMP-1003'
 union all
 select id, 'Department Routing Agent', 'Assigned to Electrical Maintenance Department', 0.94, 'Streetlight faults are handled by the electrical department.'

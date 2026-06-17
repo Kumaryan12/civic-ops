@@ -1,12 +1,37 @@
-// components/dashboards/GovernanceReportDashboard.tsx
 "use client";
 
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useState } from "react";
-import type { TransparencyReport } from "@/types";
-import MetricCard from "@/components/shared/MetricCard";
-import ReportBox from "@/components/shared/ReportBox";
+import {
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  ClipboardCopy,
+  ExternalLink,
+  FileText,
+  Landmark,
+  MapPinned,
+  RefreshCcw,
+  ShieldCheck,
+  Siren,
+} from "lucide-react";
+
+import type { Complaint, TransparencyReport } from "@/types";
+import { getSlaBadge } from "@/lib/utils/dashboardUtils";
+import { formatDate, toneClass } from "@/lib/utils/formatters";
+
+const RealCityMap = dynamic(() => import("@/components/civic/RealCityMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="intelligence-map-loading">
+      <span>Loading governance map...</span>
+    </div>
+  ),
+});
 
 interface GovernanceReportDashboardProps {
+  complaints: Complaint[];
   report: TransparencyReport;
   reportText: string;
   isGeneratingReport?: boolean;
@@ -14,7 +39,61 @@ interface GovernanceReportDashboardProps {
   onReviewDashboard: () => void;
 }
 
+type Tone = "neutral" | "brand" | "success" | "warning" | "critical";
+
+function toneColor(tone: Tone) {
+  return tone === "neutral" ? "var(--text)" : `var(--${tone})`;
+}
+
+function MetricTile({
+  label,
+  value,
+  helper,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string | number;
+  helper: string;
+  tone?: Tone;
+}) {
+  return (
+    <div className="governance-metric">
+      <span>{label}</span>
+      <strong style={{ color: toneColor(tone) }}>{value}</strong>
+      <p>{helper}</p>
+    </div>
+  );
+}
+
+function ProgressBar({ value, tone }: { value: number; tone: Tone }) {
+  return (
+    <div className="governance-progress">
+      <div
+        style={{
+          width: `${Math.max(0, Math.min(100, value))}%`,
+          background: toneColor(tone),
+        }}
+      />
+    </div>
+  );
+}
+
+function getEfficiencyTone(score: number): Tone {
+  if (score >= 80) return "success";
+  if (score >= 50) return "warning";
+  return "critical";
+}
+
+function coordinateLabel(complaint: Complaint) {
+  return `${complaint.latitude.toFixed(5)}, ${complaint.longitude.toFixed(5)}`;
+}
+
+function isOpenComplaint(complaint: Complaint) {
+  return !["Resolved", "Citizen Verified", "Closed"].includes(complaint.status);
+}
+
 export default function GovernanceReportDashboard({
+  complaints,
   report,
   reportText,
   isGeneratingReport = false,
@@ -22,6 +101,9 @@ export default function GovernanceReportDashboard({
   onReviewDashboard,
 }: GovernanceReportDashboardProps) {
   const [copied, setCopied] = useState(false);
+  const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>(
+    complaints[0]?.id ?? null
+  );
 
   const handleCopy = async () => {
     try {
@@ -33,150 +115,363 @@ export default function GovernanceReportDashboard({
     }
   };
 
+  const unresolvedRate =
+    report.totalComplaints === 0
+      ? 0
+      : Math.round((report.pendingComplaints / report.totalComplaints) * 100);
+  const topWard = report.wardReports[0];
+  const topIssue = report.topIssues[0];
+  const worstDepartment = [...report.departmentReports].sort(
+    (a, b) => a.efficiencyScore - b.efficiencyScore
+  )[0];
+  const slaTone: Tone = report.slaComplianceRate >= 90 ? "success" : "warning";
+  const selectedComplaint =
+    complaints.find((complaint) => complaint.id === selectedComplaintId) ??
+    complaints[0] ??
+    null;
+  const governanceMapComplaints = [...complaints].sort((a, b) => {
+    const openDiff = Number(isOpenComplaint(b)) - Number(isOpenComplaint(a));
+
+    if (openDiff !== 0) return openDiff;
+
+    return b.severityScore - a.severityScore;
+  });
+
+  const selectComplaint = (id: string) => {
+    setSelectedComplaintId(id);
+  };
+
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+    <section className="governance-dashboard">
+      <div className="governance-hero-panel">
         <div>
-          <h2 style={{ margin: 0, fontSize: "24px" }}>Governance Transparency Report</h2>
-          <p className="text-muted" style={{ margin: "6px 0 0", fontSize: "13px", maxWidth: "600px", lineHeight: "1.5" }}>
-            Public-safe civic service summary with department performance and SLA compliance.
+          <span className="system-label">Governance intelligence</span>
+          <h2>Civic Accountability Report</h2>
+          <p>
+            A public-safe view of city performance: SLA compliance, ward
+            hotspots, department efficiency, escalation pressure, and
+            recommended governance action.
           </p>
         </div>
 
-        <button className="btn secondary" onClick={onReviewDashboard} style={{ height: "fit-content" }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          Back to Operations
-        </button>
+        <div className="governance-actions">
+          <button className="btn secondary" onClick={onReviewDashboard}>
+            <ArrowLeft size={16} />
+            Operations
+          </button>
+          <Link className="btn secondary" href="/transparency">
+            <ExternalLink size={16} />
+            Public view
+          </Link>
+          {onGenerateReport && (
+            <button
+              className="btn secondary"
+              onClick={onGenerateReport}
+              disabled={isGeneratingReport}
+            >
+              <RefreshCcw size={16} />
+              {isGeneratingReport ? "Generating..." : "Regenerate"}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Top Level Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "16px" }}>
-        <MetricCard
-          label="Total Complaints"
-          value={report.totalComplaints}
-          variant="neutral"
-        />
-        <MetricCard 
-          label="Resolved Cases" 
-          value={report.resolvedComplaints} 
-          variant="success" 
-        />
-        <MetricCard 
-          label="Critical Incidents" 
-          value={report.criticalComplaints} 
-          variant={report.criticalComplaints > 0 ? "warning" : "success"} 
-        />
-        <MetricCard 
-          label="Overall SLA Compliance" 
-          value={`${report.slaComplianceRate}%`} 
-          variant={report.slaComplianceRate >= 90 ? "success" : "critical"} 
-        />
-      </div>
-
-      {/* Main Content Layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: "24px", alignItems: "start" }}>
-        
-        {/* Left Column: Data Audits & Insights */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-          
-          {/* Department Performance */}
-          <div className="card" style={{ padding: "20px" }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px" }}>Department performance</h3>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              {report.departmentReports.length === 0 ? (
-                <p className="small text-muted">No department data available yet.</p>
-              ) : (
-                report.departmentReports.map((dept) => (
-                  <div key={dept.department} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-                      <strong style={{ fontSize: "13px" }}>{dept.department}</strong>
-                      <span className="text-muted" style={{ fontSize: "11px", fontWeight: 600 }}>{dept.efficiencyScore}/100</span>
-                    </div>
-                    
-                    {/* Progress Bar */}
-                    <div style={{ width: "100%", height: "6px", background: "var(--bg)", borderRadius: "999px", overflow: "hidden" }}>
-                      <div 
-                        style={{ 
-                          width: `${dept.efficiencyScore}%`, 
-                          height: "100%", 
-                          background: dept.efficiencyScore >= 80 ? "var(--success)" : dept.efficiencyScore >= 50 ? "var(--warning)" : "var(--critical)",
-                          borderRadius: "999px"
-                        }} 
-                      />
-                    </div>
-
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)" }}>
-                      <span>{dept.total} Total</span>
-                      <span>{dept.pending} Pending</span>
-                      <span style={{ color: dept.slaBreached > 0 ? "var(--critical)" : "inherit" }}>{dept.slaBreached} Breached</span>
-                    </div>
-                  </div>
-                ))
-              )}
+      <div className="governance-scoreboard">
+        <div className="governance-score-card">
+          <div
+            className="governance-score-ring"
+            style={{
+              background: `conic-gradient(${toneColor(slaTone)} ${
+                report.slaComplianceRate * 3.6
+              }deg, var(--bg) 0deg)`,
+            }}
+          >
+            <div>
+              <strong>{report.slaComplianceRate}%</strong>
+              <span>SLA</span>
             </div>
           </div>
-
-          {/* Top Civic Issues */}
-          <div className="card" style={{ padding: "20px" }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px" }}>Highest Volume Issues</h3>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {report.topIssues.length === 0 ? (
-                <p className="small text-muted">No issue data available yet.</p>
-              ) : (
-                report.topIssues.map((issue, index) => (
-                  <div 
-                    key={issue.label}
-                    style={{ 
-                      display: "flex", 
-                      alignItems: "center", 
-                      gap: "12px", 
-                      padding: "10px 12px", 
-                      background: "var(--bg-soft)", 
-                      borderRadius: "var(--radius-sm)", 
-                      border: "1px solid var(--border)" 
-                    }}
-                  >
-                    <div style={{ display: "grid", placeItems: "center", width: "24px", height: "24px", background: "var(--bg)", borderRadius: "4px", fontSize: "11px", fontWeight: 700, color: "var(--muted)" }}>
-                      {index + 1}
-                    </div>
-                    <strong style={{ fontSize: "13px", flex: 1 }}>{issue.label}</strong>
-                    <span className="badge neutral">{issue.count} Reports</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* AI Recommendations */}
-          <div className="card" style={{ padding: "20px" }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-              Aggregate recommendations
+          <div>
+            <span className="system-label">Service health</span>
+            <h3>
+              {report.slaComplianceRate >= 90
+                ? "Response system is healthy"
+                : "SLA pressure needs review"}
             </h3>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <p className="text-muted">
+              {report.slaBreachedComplaints} breached,{" "}
+              {report.escalatedComplaints} escalated, {unresolvedRate}% still
+              pending.
+            </p>
+          </div>
+        </div>
+
+        <MetricTile
+          label="Total"
+          value={report.totalComplaints}
+          helper="Complaints in the report window"
+        />
+        <MetricTile
+          label="Resolved"
+          value={report.resolvedComplaints}
+          helper="Verified, resolved, or closed"
+          tone="success"
+        />
+        <MetricTile
+          label="Critical"
+          value={report.criticalComplaints}
+          helper="Public safety priority"
+          tone={report.criticalComplaints > 0 ? "critical" : "success"}
+        />
+      </div>
+
+      <div className="governance-insight-grid">
+        <div className="governance-insight-card">
+          <MapPinned size={18} />
+          <span>Top hotspot</span>
+          <strong>{topWard?.ward ?? "No ward data"}</strong>
+          <p>
+            {topWard
+              ? `${topWard.total} total, ${topWard.pending} pending, ${topWard.critical} critical`
+              : "No ward-level complaints yet."}
+          </p>
+        </div>
+        <div className="governance-insight-card">
+          <BarChart3 size={18} />
+          <span>Highest issue category</span>
+          <strong>{topIssue?.label ?? "No issue data"}</strong>
+          <p>{topIssue ? `${topIssue.count} public reports` : "No issue mix yet."}</p>
+        </div>
+        <div className="governance-insight-card">
+          <Siren size={18} />
+          <span>Department needing attention</span>
+          <strong>{worstDepartment?.department ?? "No department data"}</strong>
+          <p>
+            {worstDepartment
+              ? `${worstDepartment.efficiencyScore}/100 efficiency, ${worstDepartment.slaBreached} SLA breached`
+              : "No department metrics yet."}
+          </p>
+        </div>
+      </div>
+
+      <div className="governance-gis-grid">
+        <div className="intelligence-map-card governance-map-card">
+          <div className="intelligence-map-header">
+            <div>
+              <span className="system-label">Geographic accountability</span>
+              <h3>Complaint locations by coordinate</h3>
+            </div>
+            <span className="badge neutral">
+              {complaints.length} mapped complaint(s)
+            </span>
+          </div>
+
+          <div className="governance-map-shell">
+            <RealCityMap
+              complaints={governanceMapComplaints}
+              predictedRisks={[]}
+              selectedComplaintId={selectedComplaint?.id}
+              onSelectComplaint={selectComplaint}
+            />
+          </div>
+
+          <div className="intelligence-map-legend">
+            <span><i className="legend-dot critical" />Critical</span>
+            <span><i className="legend-dot warning" />High</span>
+            <span><i className="legend-dot brand" />Active</span>
+          </div>
+        </div>
+
+        <div className="card governance-coordinate-panel">
+          <div className="section-head">
+            <div>
+              <span className="system-label">Coordinate drilldown</span>
+              <h3>Click a complaint to locate it</h3>
+            </div>
+            <MapPinned size={18} color="var(--brand)" />
+          </div>
+
+          {selectedComplaint ? (
+            <div className="selected-coordinate governance-selected-coordinate">
+              <strong>{coordinateLabel(selectedComplaint)}</strong>
+              <span>
+                {selectedComplaint.locationSource === "device"
+                  ? "Citizen GPS coordinate"
+                  : "Mapped civic reference coordinate"}
+              </span>
+              <p>{selectedComplaint.issueLabel} · {selectedComplaint.ward}</p>
+            </div>
+          ) : (
+            <p className="text-muted">No complaint coordinate selected.</p>
+          )}
+
+          <div className="governance-coordinate-list">
+            {governanceMapComplaints.length === 0 ? (
+              <p className="text-muted">No complaint coordinates available yet.</p>
+            ) : (
+              governanceMapComplaints.slice(0, 8).map((complaint) => {
+                const sla = getSlaBadge(complaint);
+                const isSelected = selectedComplaint?.id === complaint.id;
+
+                return (
+                  <button
+                    key={complaint.id}
+                    className={`governance-coordinate-row ${
+                      isSelected ? "active" : ""
+                    }`}
+                    type="button"
+                    onClick={() => selectComplaint(complaint.id)}
+                  >
+                    <div>
+                      <strong>{complaint.issueLabel}</strong>
+                      <span>{coordinateLabel(complaint)}</span>
+                      <p>
+                        {complaint.ward} · {complaint.departmentName} ·{" "}
+                        {formatDate(complaint.slaDeadline)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className={`badge ${toneClass(complaint.priority)}`}>
+                        {complaint.priority}
+                      </span>
+                      <span className={`badge ${sla.tone}`}>{sla.label}</span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="governance-main-grid">
+        <div className="governance-column">
+          <div className="card governance-section-card">
+            <div className="section-head">
+              <div>
+                <span className="system-label">Department delivery</span>
+                <h3>Efficiency and backlog</h3>
+              </div>
+              <Landmark size={18} color="var(--brand)" />
+            </div>
+
+            <div className="governance-list">
+              {report.departmentReports.length === 0 ? (
+                <p className="text-muted">No department data available yet.</p>
+              ) : (
+                report.departmentReports.map((dept) => {
+                  const tone = getEfficiencyTone(dept.efficiencyScore);
+
+                  return (
+                    <div className="governance-department-row" key={dept.department}>
+                      <div>
+                        <strong>{dept.department}</strong>
+                        <span>
+                          {dept.total} total · {dept.pending} pending ·{" "}
+                          {dept.slaBreached} breached
+                        </span>
+                      </div>
+                      <ProgressBar value={dept.efficiencyScore} tone={tone} />
+                      <span className="badge neutral">
+                        {dept.efficiencyScore}/100
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="card governance-section-card">
+            <div className="section-head">
+              <div>
+                <span className="system-label">Ward pressure</span>
+                <h3>Hotspot ranking</h3>
+              </div>
+              <MapPinned size={18} color="var(--brand)" />
+            </div>
+
+            <div className="governance-list">
+              {report.wardReports.length === 0 ? (
+                <p className="text-muted">No ward-level data available yet.</p>
+              ) : (
+                report.wardReports.map((ward, index) => (
+                  <div className="governance-rank-row" key={ward.ward}>
+                    <span>{index + 1}</span>
+                    <div>
+                      <strong>{ward.ward}</strong>
+                      <p>
+                        {ward.total} total · {ward.pending} pending ·{" "}
+                        {ward.critical} critical
+                      </p>
+                    </div>
+                    <span
+                      className={`badge ${
+                        ward.critical > 0 ? "critical" : "neutral"
+                      }`}
+                    >
+                      {ward.critical > 0 ? "Critical" : "Stable"}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="governance-column">
+          <div className="card governance-section-card">
+            <div className="section-head">
+              <div>
+                <span className="system-label">Issue mix</span>
+                <h3>Most reported categories</h3>
+              </div>
+              <BarChart3 size={18} color="var(--brand)" />
+            </div>
+
+            <div className="governance-list">
+              {report.topIssues.length === 0 ? (
+                <p className="text-muted">No issue data available yet.</p>
+              ) : (
+                report.topIssues.map((issue, index) => {
+                  const max = Math.max(
+                    ...report.topIssues.map((item) => item.count)
+                  );
+                  const share = max === 0 ? 0 : (issue.count / max) * 100;
+
+                  return (
+                    <div className="governance-issue-row" key={issue.label}>
+                      <div>
+                        <span>{index + 1}</span>
+                        <strong>{issue.label}</strong>
+                      </div>
+                      <ProgressBar value={share} tone="brand" />
+                      <span className="badge neutral">{issue.count} reports</span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="card governance-section-card">
+            <div className="section-head">
+              <div>
+                <span className="system-label">Recommended action</span>
+                <h3>Governance priorities</h3>
+              </div>
+              <ShieldCheck size={18} color="var(--success)" />
+            </div>
+
+            <div className="governance-recommendations">
               {report.recommendations.length === 0 ? (
-                <p className="small text-muted">No recommendations generated.</p>
+                <p className="text-muted">No recommendations generated.</p>
               ) : (
                 report.recommendations.map((recommendation, index) => (
-                  <div 
-                    key={index}
-                    style={{ 
-                      padding: "12px", 
-                      background: "rgba(14, 165, 233, 0.05)", 
-                      border: "1px solid rgba(14, 165, 233, 0.15)", 
-                      borderRadius: "var(--radius-sm)",
-                      display: "flex",
-                      gap: "12px",
-                      alignItems: "flex-start"
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: "2px" }}><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                    <p style={{ margin: 0, fontSize: "13px", color: "var(--text)", lineHeight: "1.5" }}>
-                      {recommendation}
+                  <div key={recommendation}>
+                    <CheckCircle2 size={16} />
+                    <p>
+                      <strong>Action {index + 1}:</strong> {recommendation}
                     </p>
                   </div>
                 ))
@@ -184,63 +479,27 @@ export default function GovernanceReportDashboard({
             </div>
           </div>
 
-        </div>
-
-        {/* Right Column: Report Viewer */}
-        <div style={{ position: "sticky", top: "24px" }}>
-          <div className="card" style={{ display: "flex", flexDirection: "column", padding: "0", overflow: "hidden" }}>
-            
-            {/* Viewer Header */}
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border)", background: "var(--bg-soft)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="card governance-report-panel">
+            <div className="governance-report-header">
               <div>
-                <h3 style={{ margin: "0 0 4px", fontSize: "15px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                  Generated Public Report
+                <span className="system-label">Published brief</span>
+                <h3>
+                  <FileText size={17} />
+                  PII-safe governance report
                 </h3>
-                <p className="text-muted" style={{ margin: 0, fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                  Sanitized &bull; PII Removed
-                </p>
               </div>
-
-              <div style={{ display: "flex", gap: "8px" }}>
-                {onGenerateReport && (
-                  <button
-                    className="btn secondary"
-                    onClick={onGenerateReport}
-                    disabled={isGeneratingReport}
-                  >
-                    {isGeneratingReport ? "Generating..." : "Generate report"}
-                  </button>
-                )}
-
-                <button 
-                  className={`btn ${copied ? "primary" : ""}`} 
-                  onClick={handleCopy}
-                  style={{ transition: "all 0.2s ease" }}
-                >
-                  {copied ? (
-                    <>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><polyline points="20 6 9 17 4 12"/></svg>
-                      Copied!
-                    </>
-                  ) : (
-                    <>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "6px" }}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                      Copy to Clipboard
-                    </>
-                  )}
-                </button>
-              </div>
+              <button
+                className={`btn ${copied ? "primary" : "secondary"}`}
+                onClick={handleCopy}
+              >
+                <ClipboardCopy size={16} />
+                {copied ? "Copied" : "Copy"}
+              </button>
             </div>
 
-            {/* Viewer Body */}
-            <div style={{ padding: "20px", background: "var(--bg)", maxHeight: "calc(100vh - 200px)", overflowY: "auto" }}>
-              <ReportBox text={reportText} />
-            </div>
-
+            <pre>{reportText}</pre>
           </div>
         </div>
-
       </div>
     </section>
   );
